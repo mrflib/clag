@@ -214,6 +214,11 @@
   table.grid td.miss{color:var(--red)}
   table.grid tr.totals td{font-weight:900;font-family:'Fraunces';font-size:14px;border-top:2px solid var(--ink);border-bottom:none}
 
+  /* ---------- family sync ---------- */
+  .sync-code{font-family:ui-monospace,Menlo,monospace;letter-spacing:.05em;background:var(--white);
+    border:1.5px dashed var(--gold-deep);border-radius:10px;padding:11px 12px;text-align:center;
+    font-size:14.5px;font-weight:700;color:var(--ink);user-select:all;-webkit-user-select:all;margin-top:8px;word-break:break-all}
+
   /* ---------- test mode ---------- */
   .test-banner{background:repeating-linear-gradient(45deg,rgba(210,185,134,.22),rgba(210,185,134,.22) 8px,rgba(210,185,134,.08) 8px,rgba(210,185,134,.08) 16px);
     border:1px dashed var(--gold);color:var(--gold);border-radius:10px;padding:7px 12px;text-align:center;
@@ -389,6 +394,11 @@
         <p class="hint">Test games are marked on screen, skip the record books entirely, and get auto-fill buttons for faking rounds quickly.</p>
       </div>
 
+      <div class="panel">
+        <div class="eyebrow">Family cloud sync</div>
+        <div id="syncBody"></div>
+      </div>
+
     </div>
   </div>
 
@@ -477,7 +487,9 @@
     misereTrumps:false,
     sound:true,
     testMode:false,
-    registry:[]   /* every player ever added: {name, since}. Never deleted. */
+    registry:[],  /* every player ever added: {name, since}. Never deleted. */
+    famCode:'',   /* family cloud sync code; empty = this phone not joined */
+    lastSync:''
   };
   var K_SET='clagSettings', K_GAME='clagGame', K_HIST='clagHistory';
   var MIN_PLAYERS=2, MAX_PLAYERS=10;
@@ -693,6 +705,22 @@
     Array.prototype.forEach.call(document.querySelectorAll('.opt'),function(o){
       o.classList.toggle('sel', o.getAttribute('data-mode')===SET.scoringMode);
     });
+
+    /* family sync */
+    var sy;
+    if(!SET.famCode){
+      sy='<p class="hint" style="margin-top:8px">One shared record book across every phone &mdash; games, players and honours. One person creates the code; everyone else enters it once.</p>'+
+         '<button class="btn btn-gold" id="syncCreate" style="margin-top:12px">Create the family code</button>'+
+         '<div class="add-row"><input type="text" id="syncCodeIn" placeholder="Or paste the family code" autocomplete="off"><button id="syncJoin" aria-label="Join">&#10003;</button></div>';
+    }else{
+      sy='<p class="hint" style="margin-top:8px">This phone is in the family. The code:</p>'+
+         '<div class="sync-code">'+esc(SET.famCode)+'</div>'+
+         '<p class="hint">Anyone who enters this code on their phone shares the record book &mdash; so keep it in the family.</p>'+
+         '<button class="btn btn-gold" id="syncNowBtn" style="margin-top:12px;margin-bottom:8px">Sync now</button>'+
+         '<p class="hint" id="syncStatus" style="text-align:center;margin-top:0">'+lastSyncLine()+'</p>'+
+         '<button class="btn btn-quiet" id="syncLeave">Take this phone out of the family</button>';
+    }
+    $('syncBody').innerHTML=sy;
   }
 
   /* setup events */
@@ -761,6 +789,26 @@
     var rg=SET.registry[parseInt(b.getAttribute('data-restore'),10)];
     if(rg && SET.roster.indexOf(rg.name)===-1) SET.roster.push(rg.name);
     renderSetup(); saveSettings();
+  });
+  $('syncBody').addEventListener('click',function(e){
+    if(e.target.id==='syncCreate'){
+      SET.famCode=genCode(); saveSettings();
+      renderSetup();
+      syncNow();
+    }
+    if(e.target.id==='syncJoin'){
+      var c=$('syncCodeIn').value.trim().toLowerCase();
+      if(c.length<20){ $('setupErr').innerHTML='That doesn&rsquo;t look like a family code &mdash; it should be 24 characters.'; return; }
+      SET.famCode=c; saveSettings();
+      renderSetup();
+      syncNow();
+    }
+    if(e.target.id==='syncNowBtn') syncNow();
+    if(e.target.id==='syncLeave'){
+      if(confirm('Take this phone out of the family sync? The record book stays on this phone and in the cloud.')){
+        SET.famCode=''; saveSettings(); renderSetup();
+      }
+    }
   });
   $('newName').addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); $('addNameBtn').click(); } });
 
@@ -1181,6 +1229,123 @@
     $('aceBtn').classList.add('hidden');
   }
 
+  /* ================= family cloud sync =================
+     One shared record book per family, stored in Firestore under a long
+     random code that acts as the key. Talks straight to the REST API so
+     the app stays a single static page; every game is one document with
+     the record as a JSON string, plus one document for the player registry. */
+  var FB={key:'AIzaSyBJpYxFcuI7R-xCR-2ck_PqAJE99TWFOCk',project:'clag-mrflib'};
+  var SYNCING=false;
+
+  function fbUrl(path,extra){
+    return 'https://firestore.googleapis.com/v1/projects/'+FB.project+'/databases/(default)/documents/'+path+
+           '?key='+FB.key+(extra?'&'+extra:'');
+  }
+  function fbListGames(code){
+    var out=[];
+    function page(tok){
+      return fetch(fbUrl('families/'+code+'/games','pageSize=300'+(tok?'&pageToken='+encodeURIComponent(tok):'')))
+        .then(function(r){ if(!r.ok) throw new Error('list'); return r.json(); })
+        .then(function(d){
+          (d.documents||[]).forEach(function(doc){
+            try{ out.push(JSON.parse(doc.fields.json.stringValue)); }catch(e){}
+          });
+          return d.nextPageToken ? page(d.nextPageToken) : out;
+        });
+    }
+    return page();
+  }
+  function fbPut(path,obj){
+    return fetch(fbUrl(path),{
+      method:'PATCH',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({fields:{json:{stringValue:JSON.stringify(obj)}}})
+    }).then(function(r){ if(!r.ok) throw new Error('put'); });
+  }
+  function genCode(){
+    var chars='abcdefghjkmnpqrstuvwxyz23456789', out='', a=new Uint8Array(24), i;
+    try{ crypto.getRandomValues(a); }catch(e){ for(i=0;i<24;i++) a[i]=Math.floor(Math.random()*256); }
+    for(i=0;i<24;i++) out+=chars[a[i]%chars.length];
+    return out;
+  }
+  function setSyncStatus(msg){
+    var el=$('syncStatus');
+    if(el) el.innerHTML=msg;
+  }
+  function lastSyncLine(){
+    if(!SET.lastSync) return 'Not synced yet.';
+    var d=new Date(SET.lastSync);
+    return 'Last synced '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+', '+
+           d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+'.';
+  }
+
+  function syncNow(silent){
+    if(!SET.famCode||SYNCING) return Promise.resolve();
+    if(!navigator.onLine){ if(!silent) setSyncStatus('No signal &mdash; it&rsquo;ll sync when you&rsquo;re back online.'); return Promise.resolve(); }
+    SYNCING=true;
+    setSyncStatus('Syncing&hellip;');
+    var code=SET.famCode;
+    var hist=getHist();
+    var byId={};
+    hist.forEach(function(g){ byId[g.id]=g; });
+
+    return fbListGames(code).then(function(cloud){
+      var cloudBy={};
+      cloud.forEach(function(g){ if(g&&g.id) cloudBy[g.id]=g; });
+      /* push games the cloud doesn't have (or has an older copy of) */
+      var pushes=[];
+      hist.forEach(function(g){
+        var c=cloudBy[g.id];
+        if(!c || (g.up||0)>(c.up||0))
+          pushes.push(fbPut('families/'+code+'/games/'+encodeURIComponent(g.id),g));
+      });
+      /* pull games this phone doesn't have (or has an older copy of) */
+      var changed=false;
+      cloud.forEach(function(g){
+        if(!g||!g.id) return;
+        var l=byId[g.id];
+        if(!l){ hist.push(g); changed=true; }
+        else if((g.up||0)>(l.up||0)){ hist[hist.indexOf(l)]=g; changed=true; }
+      });
+      if(changed){
+        hist.sort(function(a,b){ return (a.date||'')<(b.date||'')?-1:1; });
+        if(hist.length>300) hist=hist.slice(hist.length-300);
+        lsSet(K_HIST,hist);
+        hist.forEach(function(g){ g.players.forEach(function(n){ ensureReg(n); }); });
+      }
+      return Promise.all(pushes);
+    }).then(function(){
+      return fetch(fbUrl('families/'+code+'/meta/registry')).then(function(r){
+        if(r.status===404) return null;
+        if(!r.ok) throw new Error('reg');
+        return r.json();
+      });
+    }).then(function(doc){
+      var cloudReg=[];
+      if(doc&&doc.fields&&doc.fields.json){ try{ cloudReg=JSON.parse(doc.fields.json.stringValue)||[]; }catch(e){} }
+      var byName={};
+      SET.registry.forEach(function(rg){ byName[rg.name.toLowerCase()]=rg; });
+      cloudReg.forEach(function(rg){
+        var k=rg.name.toLowerCase();
+        if(!byName[k]){ SET.registry.push(rg); byName[k]=rg; }
+        else if(rg.since<byName[k].since) byName[k].since=rg.since;
+      });
+      if(JSON.stringify(SET.registry)!==JSON.stringify(cloudReg))
+        return fbPut('families/'+code+'/meta/registry',SET.registry);
+    }).then(function(){
+      SET.lastSync=new Date().toISOString();
+      saveSettings();
+      SYNCING=false;
+      setSyncStatus(lastSyncLine());
+      if(!$('stats').classList.contains('hidden')) renderStats();
+      if(!$('setup').classList.contains('hidden')) renderSetup();
+    }).catch(function(){
+      SYNCING=false;
+      setSyncStatus('Couldn&rsquo;t reach the cloud. It&rsquo;ll try again later.');
+    });
+  }
+  window.addEventListener('online',function(){ syncNow(true); });
+
   /* ================= history ================= */
   function getHist(){ return lsGet(K_HIST)||[]; }
 
@@ -1197,13 +1362,15 @@
         return {cards:r.cards,type:r.type,bids:r.bids,made:r.made,tricks:r.tricks,scores:r.scores};
       }),
       quitAt:G.quitAt?G.quitAt.slice():G.players.map(function(){return null;}),
-      totals:totals()
+      totals:totals(),
+      up:Date.now()
     };
     var found=false;
     for(var i=0;i<hist.length;i++){ if(hist[i].id===rec.id){ hist[i]=rec; found=true; break; } }
     if(!found) hist.push(rec);
     if(hist.length>300) hist=hist.slice(hist.length-300);
     lsSet(K_HIST,hist);
+    syncNow(true);
   }
 
   /* ================= honours board ================= */
@@ -1635,6 +1802,7 @@
     if('serviceWorker' in navigator && isHosted()){
       navigator.serviceWorker.register('sw.js').catch(function(){});
     }
+    syncNow(true);
   }
   init();
 })();

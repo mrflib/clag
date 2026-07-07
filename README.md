@@ -1,6 +1,6 @@
 # Clag
 
-Scoreboard for the family game of Clag. A single page, installable on phones, works offline. Everything — settings, the game in progress, the honours board — lives in the phone's own storage. No accounts, no servers, no keys, no nonsense.
+Scoreboard for the family game of Clag. A single page, installable on phones, works offline. Settings and the game in progress live in the phone's own storage; the record book (games, players, honours) can optionally be shared across every phone with family cloud sync.
 
 ## What's in here
 
@@ -25,6 +25,12 @@ From then on, any push to `main` updates the site automatically.
 **Android:** open the URL in **Chrome** → ⋮ menu → **Add to Home screen** (or "Install app").
 
 You get a Clag icon, it opens full-screen like an app, and it works offline.
+
+## Family cloud sync
+
+Adjust the setup → **Family cloud sync**. One person taps **Create the family code**; everyone else pastes that code in once. From then on every finished game, every player account and every honour syncs to all phones automatically (after each game, on app open, and via **Sync now**). It works offline — games score fine with no signal and sync when you're back.
+
+Behind the scenes this is a free Firebase Firestore project (`clag-mrflib`). The family code is a 24-character random secret that doubles as the storage key: the security rules only allow access to someone holding the exact code, nothing can be listed or browsed, and the Spark plan never bills — if the free quota were somehow exceeded it pauses until midnight rather than charging. Test-mode games never sync.
 
 ## The honours board
 
