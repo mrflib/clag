@@ -5,6 +5,7 @@ Scoreboard for the family game of Clag. A single page, installable on phones, wo
 ## What's in here
 
 - `index.html` — the whole app (styles, logic and the Ace of Spades clip embedded)
+- `arnie.mp3` — plays when somebody flips the table and storms off
 - `manifest.webmanifest`, `sw.js`, `icons/` — make it installable and offline-capable
 
 ## Hosting it (once, ~3 minutes)

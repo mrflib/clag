@@ -1,8 +1,9 @@
 /* Clag service worker — cache-first for the app shell */
-var CACHE = 'clag-v3';
+var CACHE = 'clag-v4';
 var ASSETS = [
   './',
   './index.html',
+  './arnie.mp3',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',

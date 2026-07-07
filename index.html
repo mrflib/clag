@@ -211,6 +211,24 @@
   table.grid td.miss{color:var(--red)}
   table.grid tr.totals td{font-weight:900;font-family:'Fraunces';font-size:14px;border-top:2px solid var(--ink);border-bottom:none}
 
+  /* ---------- table flip ---------- */
+  .btn-flip{background:transparent;color:#E8A79A;border:1px solid rgba(232,140,120,.45)}
+  .fliptag{font-size:11px;color:var(--red);font-weight:700;white-space:nowrap}
+  .flip-scene{margin:auto;text-align:center;color:var(--card)}
+  .flip-guy{display:inline-block;font-size:42px;font-weight:700;animation:flipGuy .5s ease-out .15s both}
+  .flip-tbl{display:inline-block;font-size:52px;margin-left:8px;vertical-align:-6px;
+    animation:flipTbl 1.5s cubic-bezier(.3,.7,.4,1) .4s both}
+  .flip-caption{font-family:'Fraunces',serif;font-weight:900;font-size:26px;margin-top:28px;
+    opacity:0;animation:flipIn .5s ease .9s forwards}
+  .flip-sub{font-size:14px;color:rgba(247,243,234,.65);margin-top:8px;opacity:0;animation:flipIn .5s ease 1.3s forwards}
+  @keyframes flipGuy{0%{transform:translateY(24px)}55%{transform:translateY(-8px) rotate(-14deg)}100%{transform:translateY(0) rotate(-8deg)}}
+  @keyframes flipTbl{0%{transform:translate(0,0) rotate(0);opacity:1}
+    100%{transform:translate(34vw,-78vh) rotate(-900deg);opacity:0}}
+  @keyframes flipIn{to{opacity:1}}
+  body.shake{animation:bodyShake .55s ease}
+  @keyframes bodyShake{0%,100%{transform:translate(0,0)}15%{transform:translate(-7px,3px)}30%{transform:translate(6px,-4px)}
+    45%{transform:translate(-5px,-3px)}60%{transform:translate(4px,3px)}75%{transform:translate(-3px,1px)}90%{transform:translate(2px,-1px)}}
+
   /* ---------- ace button ---------- */
   .ace-btn{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:40;
     width:58px;height:58px;border-radius:50%;border:none;cursor:pointer;
@@ -377,6 +395,7 @@
     </div>
 
     <button class="btn btn-ghost" id="undoBtn" style="margin-bottom:10px">Reopen previous round</button>
+    <button class="btn btn-flip" id="flipBtn" style="margin-bottom:10px">&#9531;&#9473;&#9531; &nbsp;Flip the table &amp; storm off</button>
     <button class="btn btn-quiet" id="newGameBtn" style="color:rgba(247,243,234,.55)">Start a new game</button>
     <p class="footer-note">Bid made = 10 pts + 2 per trick bid &middot; Mis&egrave;re = 10 pts for a clean sheet<br>Dealer bids last and can&rsquo;t make the bids add up.</p>
   </div>
@@ -405,6 +424,12 @@
       <button class="btn btn-quiet" id="winNew">Start a new game</button>
     </div>
   </div>
+
+  <!-- ============ TABLE FLIP ============ -->
+  <div id="flipOverlay" class="overlay hidden">
+    <div class="win-card" id="flipCard"></div>
+  </div>
+  <div id="flipAnim" class="overlay hidden" style="align-items:center"></div>
 
   <button class="ace-btn hidden" id="aceBtn" aria-label="Play the Ace of Spades">&#9824;</button>
 
@@ -476,6 +501,12 @@
     var d=roundIdx%n, o=[], i;
     for(i=1;i<=n;i++) o.push((d+i)%n);
     return o; /* leader first ... dealer last */
+  }
+
+  /* out of the game from the round they flipped the table in */
+  function isOut(pi, roundIdx){ return G.quitAt && G.quitAt[pi]!==null && roundIdx>=G.quitAt[pi]; }
+  function activeOrder(roundIdx){
+    return orderFor(roundIdx, G.players.length).filter(function(pi){ return !isOut(pi, roundIdx); });
   }
 
   function scoreOne(type, bid, madeOrTricks, mode){
@@ -709,6 +740,7 @@
       scoringMode:SET.scoringMode,
       sound:SET.sound,
       rounds:buildRounds(),
+      quitAt:SET.players.map(function(){return null;}),
       idx:0, phase:null, draft:null
     };
     startRoundEntry();
@@ -748,6 +780,7 @@
     if(mode==='made'){ r.made=G.draft.made.slice(); r.tricks=null; }
     else{ r.tricks=G.draft.tricks.slice(); r.made=null; }
     r.scores = G.players.map(function(_,i){
+      if(isOut(i,G.idx)) return 0;
       var bid = r.bids ? r.bids[i] : 0;
       return scoreOne(r.type, bid, mode==='made'?r.made[i]:r.tricks[i], mode);
     });
@@ -811,7 +844,8 @@
         '<div class="rc-sub">All '+G.rounds.length+' rounds scored</div></div>';
       $('roundCard').classList.remove('is-mis');
     }else{
-      var dIdx=G.idx%n, lIdx=(dIdx+1)%n;
+      var ao=activeOrder(G.idx);
+      var lIdx=ao[0], dIdx=ao[ao.length-1];
       var typeLine = r.type==='normal' ? (r.cards+' card'+(r.cards>1?'s':'')) : info.label;
       var subBits=[];
       if(r.type!=='normal') subBits.push(info.sub);
@@ -836,6 +870,7 @@
     renderEntry(r,done,n);
     renderScores();
     $('undoBtn').style.display=(G.idx>0||G.phase==='done')?'block':'none';
+    $('flipBtn').style.display=done?'none':'block';
   }
 
   function chipRow(kind, playerIdx, max, val, opts){
@@ -861,31 +896,32 @@
     }
     var h='', i;
     var isMis=(r.type==='misere');
-    var ord=orderFor(G.idx,n);
-    var dealer=ord[n-1];
+    var ord=activeOrder(G.idx);
+    var na=ord.length;
+    var dealer=ord[na-1];
 
     if(G.phase==='bid'){
       var sum=0, count=0;
-      for(i=0;i<n;i++){ if(G.draft.bids[i]!==null){sum+=G.draft.bids[i];count++;} }
+      ord.forEach(function(pi){ if(G.draft.bids[pi]!==null){sum+=G.draft.bids[pi];count++;} });
       /* dealer's hook */
-      var othersDone = ord.slice(0,n-1).every(function(pi){ return G.draft.bids[pi]!==null; });
+      var othersDone = ord.slice(0,na-1).every(function(pi){ return G.draft.bids[pi]!==null; });
       var forbidden=null;
       if(othersDone){
-        var os=0; ord.slice(0,n-1).forEach(function(pi){ os+=G.draft.bids[pi]; });
+        var os=0; ord.slice(0,na-1).forEach(function(pi){ os+=G.draft.bids[pi]; });
         var f=r.cards-os;
         if(f>=0&&f<=r.cards){
           forbidden=f;
           if(G.draft.bids[dealer]===f){ G.draft.bids[dealer]=null; sum-=f; count--; }
         }
       }
-      var allSet = G.draft.bids.every(function(b){ return b!==null; });
+      var allSet = ord.every(function(pi){ return G.draft.bids[pi]!==null; });
 
       var bcCls = allSet ? 'ok' : '';
       h+='<div class="big-count"><span class="bc-n '+bcCls+'">'+sum+'</span><span class="bc-of">of '+r.cards+' trick'+(r.cards>1?'s':'')+' bid</span>'+
-         '<span class="bc-lbl">'+(count<n?(n-count)+' still to bid':'All bids in')+'</span></div>';
+         '<span class="bc-lbl">'+(count<na?(na-count)+' still to bid':'All bids in')+'</span></div>';
 
       ord.forEach(function(pi,oi){
-        var tag = oi===0?'Leads':(oi===n-1?'Dealer &middot; bids last':'');
+        var tag = oi===0?'Leads':(oi===na-1?'Dealer &middot; bids last':'');
         h+='<div class="p-row"><div class="p-top"><span class="p-name">'+esc(G.players[pi])+
            (tag?' <span class="p-tag">'+tag+'</span>':'')+'</span></div>'+
            chipRow('bid',pi,r.cards,G.draft.bids[pi],{hooked:(pi===dealer?forbidden:null)})+'</div>';
@@ -898,7 +934,7 @@
 
     }else{ /* result phase */
       if(G.scoringMode==='made'){
-        var allA=G.draft.made.every(function(m){ return m!==null; });
+        var allA=ord.every(function(pi){ return G.draft.made[pi]!==null; });
         h+='<div class="entry-head"><h2 class="serif">'+(isMis?'Clean sheets?':'Who made it?')+'</h2></div>';
         ord.forEach(function(pi){
           var q, pill;
@@ -919,7 +955,7 @@
         h+='<button class="btn btn-gold" id="scoreBtn" '+(allA?'':'disabled')+'>Score the round</button>';
       }else{
         var trSum=0, allT=true;
-        for(i=0;i<n;i++){ if(G.draft.tricks[i]===null){allT=false;} else{trSum+=G.draft.tricks[i];} }
+        ord.forEach(function(pi){ if(G.draft.tricks[pi]===null){allT=false;} else{trSum+=G.draft.tricks[pi];} });
         var ok=allT&&trSum===r.cards;
         h+='<div class="big-count"><span class="bc-n '+(ok?'ok':(trSum>r.cards?'over':''))+'">'+trSum+'</span>'+
            '<span class="bc-of">of '+r.cards+' trick'+(r.cards>1?'s':'')+' placed</span>'+
@@ -981,9 +1017,10 @@
     var h='';
     order.forEach(function(pi){
       var crown=(any&&t[pi]===top&&top>0)?'<span class="crown">&#9819;</span>':'';
+      var gone=(G.quitAt&&G.quitAt[pi]!==null)?'<span class="fliptag">&#9531;&#9473;&#9531;</span>':'';
       var lastPts=last?'<span class="l-last">+'+last.scores[pi]+'</span>':'';
       var made=any?'<span class="l-made">bid '+bidTotals[pi]+'</span>':'';
-      h+='<div class="lead-row"><span class="l-name">'+esc(G.players[pi])+crown+'</span>'+
+      h+='<div class="lead-row"><span class="l-name">'+esc(G.players[pi])+crown+gone+'</span>'+
          '<span style="display:flex;align-items:center">'+made+
          '<span class="l-pts">'+t[pi]+lastPts+'</span></span></div>';
     });
@@ -992,12 +1029,13 @@
     var g='<table class="grid"><tr><th></th>';
     G.players.forEach(function(p){ g+='<th>'+esc(p.slice(0,6))+'</th>'; });
     g+='</tr>';
-    G.rounds.forEach(function(r){
+    G.rounds.forEach(function(r,ri){
       if(!r.scores) return;
       var ti=typeInfo(r.type);
       var lbl=r.type==='normal'?r.cards+'&#9827;':ti.short;
       g+='<tr><td class="rlabel">'+lbl+'</td>';
       r.scores.forEach(function(s,pi){
+        if(isOut(pi,ri)){ g+='<td class="miss">&mdash;</td>'; return; }
         var bid=r.bids?r.bids[pi]:null;
         var hit=s>0;
         var bt;
@@ -1034,7 +1072,8 @@
     $('winPts').textContent=(tie.length>1?'Tied on ':'Wins with ')+t[winIdx]+' points';
     var h='';
     order.forEach(function(pi,rank){
-      h+='<div class="lead-row"><span class="l-name">'+(rank+1)+'. '+esc(G.players[pi])+'</span>'+
+      var gone=(G.quitAt&&G.quitAt[pi]!==null)?' <span class="fliptag">&#9531;&#9473;&#9531;</span>':'';
+      h+='<div class="lead-row"><span class="l-name">'+(rank+1)+'. '+esc(G.players[pi])+gone+'</span>'+
          '<span class="l-pts">'+t[pi]+'</span></div>';
     });
     $('winList').innerHTML=h;
@@ -1057,6 +1096,7 @@
       rounds:G.rounds.map(function(r){
         return {cards:r.cards,type:r.type,bids:r.bids,made:r.made,tricks:r.tricks,scores:r.scores};
       }),
+      quitAt:G.quitAt?G.quitAt.slice():G.players.map(function(){return null;}),
       totals:totals()
     };
     var found=false;
@@ -1073,7 +1113,8 @@
       if(!P[n]) P[n]={name:n,games:0,wins:0,draws:0,losses:0,seconds:0,lasts:0,
         pts:0,best:0,bigRound:0,form:[],winStreak:0,bestStreak:0,run:0,bestRun:0,
         bidRounds:0,bidsLanded:0,bidSum:0,dodges:0,dodgesLanded:0,
-        mis:0,misClean:0,blind:0,blindLanded:0,halfLeadLost:0,zeroGames:0};
+        mis:0,misClean:0,blind:0,blindLanded:0,halfLeadLost:0,zeroGames:0,
+        flips:0,flipsLeading:0,flipsLast:0};
       return P[n];
     }
     hist.forEach(function(g){
@@ -1100,6 +1141,16 @@
         s.winStreak = res==='W' ? s.winStreak+1 : 0;
         if(s.winStreak>s.bestStreak) s.bestStreak=s.winStreak;
         if(cum[i]===halfMax&&halfMax>0&&res!=='W') s.halfLeadLost++;
+
+        var qa = g.quitAt ? g.quitAt[i] : null;
+        if(qa!==null&&qa!==undefined){
+          s.flips++;
+          var cumQ=g.players.map(function(){ return 0; });
+          g.rounds.slice(0,qa).forEach(function(r){ if(r.scores) r.scores.forEach(function(sc,j){ cumQ[j]+=sc; }); });
+          var qMax=Math.max.apply(null,cumQ), qMin=Math.min.apply(null,cumQ);
+          if(cumQ[i]===qMax&&qMax>0) s.flipsLeading++;
+          if(cumQ[i]===qMin) s.flipsLast++;
+        }
 
         g.rounds.forEach(function(r){
           if(!r.scores) return;
@@ -1152,6 +1203,16 @@
       a.push(['&#128683;','Nul Points','A whole game without a single point. Genuinely quite hard to do.']);
     if(s.games>=20)
       a.push(['&#9203;','Glutton for Punishment',s.games+' games in and still coming back. Hope over experience, weekly.']);
+    if(s.flips>=1)
+      a.push(['&#9531;&#9473;&#9531;','The Table Flipper',
+        s.flips===1?'Flipped the table and stormed off. The room went quiet. The scoring did not.'
+                   :'Flipped the table '+s.flips+' times. The furniture has requested a transfer.']);
+    if(s.flips>=3)
+      a.push(['&#128682;','You&rsquo;re Fired','Three storm-outs and counting. Hasta la vista, composure.']);
+    if(s.flipsLeading>=1)
+      a.push(['&#128081;','Flounced Off the Summit','Flipped the table while actually winning. Extraordinary scenes.']);
+    if(s.flipsLast>=1)
+      a.push(['&#129512;','Sore Loser','Dead last, then gone entirely. Decisive, you have to give them that.']);
     return a;
   }
 
@@ -1206,7 +1267,11 @@
     h+='<div class="stat-tiles">'+
        tile(s.games,'Played')+tile(s.wins,'Won')+tile(pctOf(s.wins,s.games),'Win rate')+
        tile(s.games?Math.round(s.pts/s.games):0,'Points a game')+tile(s.best,'Best game')+tile(s.bestStreak,'Best win streak')+
-       '</div></div>';
+       '</div>';
+    if(s.flips>0)
+      h+='<div class="mini-row" style="margin-top:10px"><span class="mr-l">Tables flipped</span>'+
+         '<span class="mr-v" style="color:var(--red)">&#9531;&#9473;&#9531; &times;'+s.flips+'</span></div>';
+    h+='</div>';
 
     /* bidding */
     h+='<div class="panel"><div class="eyebrow">At the bidding</div>'+
@@ -1242,6 +1307,7 @@
       var order=g.players.map(function(_,i){return i;}).sort(function(a,b){ return g.totals[b]-g.totals[a]; });
       var line=order.map(function(pi,rank){
         var bit=esc(g.players[pi])+' '+g.totals[pi];
+        if(g.quitAt&&g.quitAt[pi]!==null&&g.quitAt[pi]!==undefined) bit+=' <span class="fliptag">&#9531;&#9473;&#9531;</span>';
         return rank===0 ? '<b>'+bit+' &#9819;</b>' : bit;
       }).join(' &middot; ');
       h+='<div class="hist-row"><div class="h-date">'+fmtDate(g.date)+'</div><div class="h-line">'+line+'</div></div>';
@@ -1283,6 +1349,76 @@
     showScreen('setup');
   }
 
+  /* ================= table flip ================= */
+  var ARNIE=null;
+  function playArnie(){
+    try{
+      if(!ARNIE) ARNIE=new Audio('arnie.mp3');
+      ARNIE.currentTime=0;
+      ARNIE.play();
+    }catch(e){}
+  }
+
+  function renderFlipPick(){
+    var h='<div class="crown-big">&#9531;&#9473;&#9531;</div>'+
+      '<h2 style="font-size:24px">Who&rsquo;s storming off?</h2>'+
+      '<div class="w-pts">Their points stay on the board. They don&rsquo;t.</div>';
+    G.players.forEach(function(p,i){
+      if(G.quitAt[i]===null)
+        h+='<button class="btn btn-gold" data-fpick="'+i+'" style="margin-bottom:8px">'+esc(p)+'</button>';
+    });
+    h+='<button class="btn btn-quiet" id="flipCancel">Nobody. As you were.</button>';
+    $('flipCard').innerHTML=h;
+  }
+
+  function renderFlipConfirm(pi){
+    $('flipCard').innerHTML='<div class="crown-big">&#9531;&#9473;&#9531;</div>'+
+      '<h2 style="font-size:24px">'+esc(G.players[pi])+', really?</h2>'+
+      '<div class="w-pts">The table goes over and you&rsquo;re out of this game for good.<br>No more bids, no appeals, no coming back.</div>'+
+      '<button class="btn" data-fgo="'+pi+'" style="background:var(--red);color:#fff;margin-bottom:8px">&#9531;&#9473;&#9531; &nbsp;Flip it. I&rsquo;m done.</button>'+
+      '<button class="btn btn-quiet" id="flipCalm">Calm down, play on</button>';
+  }
+
+  function doFlip(pi){
+    G.quitAt[pi]=G.idx;
+    if(G.draft){ G.draft.bids[pi]=null; G.draft.tricks[pi]=null; G.draft.made[pi]=null; }
+    saveGame();
+    $('flipOverlay').classList.add('hidden');
+    var anim=$('flipAnim');
+    anim.innerHTML='<div class="flip-scene">'+
+      '<div><span class="flip-guy">(&#9583;&deg;&#9633;&deg;)&#9583;</span><span class="flip-tbl">&#9531;&#9473;&#9531;</span></div>'+
+      '<div class="flip-caption">'+esc(G.players[pi]).toUpperCase()+' HAS LEFT THE GAME</div>'+
+      '<div class="flip-sub">The scores stand. The chair does not.</div></div>';
+    anim.classList.remove('hidden');
+    playArnie();
+    document.body.classList.add('shake');
+    setTimeout(function(){ document.body.classList.remove('shake'); },600);
+    setTimeout(function(){
+      anim.classList.add('hidden');
+      var actives=G.quitAt.filter(function(q){ return q===null; }).length;
+      if(actives<2 && G.phase!=='done'){
+        G.phase='done'; G.draft=null;
+        renderGame(); saveGame();
+        recordGame();
+        showWinner();
+      }else{
+        renderGame(); saveGame();
+      }
+    },2600);
+  }
+
+  $('flipBtn').addEventListener('click',function(){
+    renderFlipPick();
+    $('flipOverlay').classList.remove('hidden');
+  });
+  $('flipCard').addEventListener('click',function(e){
+    var pick=e.target.closest('[data-fpick]');
+    if(pick){ renderFlipConfirm(parseInt(pick.getAttribute('data-fpick'),10)); return; }
+    var go=e.target.closest('[data-fgo]');
+    if(go){ doFlip(parseInt(go.getAttribute('data-fgo'),10)); return; }
+    if(e.target.id==='flipCancel'||e.target.id==='flipCalm') $('flipOverlay').classList.add('hidden');
+  });
+
   /* ================= sound ================= */
   function ensureAudio(){
     if(!ACE){ try{ ACE=new Audio('data:audio/mpeg;base64,'+ACE_B64); }catch(e){} }
@@ -1310,6 +1446,7 @@
     var g=lsGet(K_GAME);
     if(g && g.rounds && g.phase!=='done'){
       G=g;
+      if(!G.quitAt) G.quitAt=G.players.map(function(){return null;});
       var done=g.rounds.filter(function(r){return !!r.scores;}).length;
       $('resumeInfo').innerHTML='<b>'+g.players.map(esc).join(', ')+'</b><br>Round '+(g.idx+1)+' of '+g.rounds.length+' &middot; '+done+' scored';
       showScreen('resume');
