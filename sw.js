@@ -1,5 +1,5 @@
 /* Clag service worker — cache-first for the app shell */
-var CACHE = 'clag-v5';
+var CACHE = 'clag-v6';
 var ASSETS = [
   './',
   './index.html',

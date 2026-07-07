@@ -79,6 +79,9 @@
   .r-chip .rx{border:none;background:transparent;color:var(--muted);padding:7px 11px 7px 5px;
     font-size:14px;line-height:1;cursor:pointer}
   .r-chip .rx:active{color:var(--red)}
+  button.r-chip.ghost{border-style:dashed;background:transparent;color:var(--muted);padding:7px 13px;
+    font-family:'Inter Tight';font-size:13.5px;font-weight:600;cursor:pointer}
+  button.r-chip.ghost:active{color:var(--ink);border-color:var(--gold-deep)}
   .add-row{display:flex;gap:8px;margin-top:12px}
   .add-row input{flex:1;border:1.5px solid var(--card-edge);border-radius:10px;background:var(--white);
     font-family:'Inter Tight';font-size:15px;padding:9px 12px;outline:none;color:var(--ink)}
@@ -282,6 +285,15 @@
   .hist-row:last-child{border-bottom:none}
   .hist-row .h-date{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--gold-deep)}
   .hist-row .h-line{font-size:13.5px;margin-top:3px;line-height:1.55;color:var(--ink)}
+  .seg{display:flex;gap:8px;margin-bottom:14px}
+  .seg button{flex:1;border:1px solid rgba(247,243,234,.35);background:transparent;color:var(--card);
+    border-radius:10px;padding:11px;font-family:'Inter Tight';font-size:14px;font-weight:600;cursor:pointer}
+  .seg button.sel{background:var(--card);color:var(--ink);border-color:var(--card)}
+  .badge.unclaimed{opacity:.45}
+  .b-h{margin-top:6px;display:flex;flex-wrap:wrap;gap:5px}
+  .b-h .holder{border:1px solid var(--card-edge);background:var(--white);border-radius:99px;
+    padding:3px 10px;font-family:'Inter Tight';font-size:11.5px;font-weight:700;color:var(--gold-deep);cursor:pointer}
+  .b-h.none{font-size:11.5px;color:var(--muted);font-style:italic}
 
   .footer-note{text-align:center;color:rgba(247,243,234,.4);font-size:11.5px;margin-top:18px;line-height:1.6}
   @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -332,6 +344,8 @@
           <input type="text" id="newName" placeholder="Someone new" maxlength="14">
           <button id="addNameBtn" aria-label="Add player">+</button>
         </div>
+        <div id="restoreArea"></div>
+        <p class="hint">&times; on a name only hides it from this quick list &mdash; every player&rsquo;s record is kept for good and they can be brought back any time.</p>
       </div>
 
       <div class="panel">
@@ -414,6 +428,10 @@
       <h1>Clag <span class="suit">&#9827;</span></h1>
       <p>The honours board</p>
     </div>
+    <div class="seg">
+      <button id="segTable" class="sel">The table</button>
+      <button id="segTrophy">Trophy cabinet</button>
+    </div>
     <div id="statsBody"></div>
     <button class="btn btn-ghost" id="statsBack" style="margin-bottom:10px">Back</button>
     <button class="btn btn-quiet hidden" id="histClear" style="color:rgba(247,243,234,.55)">Clear the record books</button>
@@ -458,7 +476,8 @@
     blindTrumps:true,
     misereTrumps:false,
     sound:true,
-    testMode:false
+    testMode:false,
+    registry:[]   /* every player ever added: {name, since}. Never deleted. */
   };
   var K_SET='clagSettings', K_GAME='clagGame', K_HIST='clagHistory';
   var MIN_PLAYERS=2, MAX_PLAYERS=10;
@@ -630,10 +649,20 @@
       if(SET.players.indexOf(n)===-1)
         r+='<span class="r-chip">'+
            '<button class="r-add" data-add="'+ri+'">'+esc(n)+' +</button>'+
-           '<button class="rx" data-rdel="'+ri+'" aria-label="Remove '+esc(n)+' from the list">&times;</button>'+
+           '<button class="rx" data-rdel="'+ri+'" aria-label="Hide '+esc(n)+' from the quick list">&times;</button>'+
            '</span>';
     });
     $('roster').innerHTML=r;
+
+    /* players hidden from the quick list — records kept, one tap to bring back */
+    var ra='';
+    SET.registry.forEach(function(rg,gi){
+      if(SET.roster.indexOf(rg.name)===-1 && SET.players.indexOf(rg.name)===-1)
+        ra+='<button class="r-chip ghost" data-restore="'+gi+'">'+esc(rg.name)+' &#8617;</button>';
+    });
+    $('restoreArea').innerHTML = ra
+      ? '<p class="hint" style="margin-top:12px">Not on the quick list (records kept) &mdash; tap to bring back:</p><div class="roster">'+ra+'</div>'
+      : '';
 
     /* cards */
     var cap=maxHandFor(SET.players.length);
@@ -700,13 +729,37 @@
     SET.players.push(n);
     renderSetup(); saveSettings();
   });
+  function findReg(n){
+    var ln=n.toLowerCase();
+    for(var i=0;i<SET.registry.length;i++) if(SET.registry[i].name.toLowerCase()===ln) return SET.registry[i];
+    return null;
+  }
+  function ensureReg(n){
+    var rg=findReg(n);
+    if(!rg){ rg={name:n,since:new Date().toISOString()}; SET.registry.push(rg); }
+    return rg;
+  }
   $('addNameBtn').addEventListener('click',function(){
     var n=$('newName').value.trim();
     if(!n) return;
+    var rg=findReg(n);
+    var canon=rg?rg.name:n;
+    if(SET.players.some(function(p){ return p.toLowerCase()===canon.toLowerCase(); })){
+      $('setupErr').textContent=canon+' is already at the table.';
+      return;
+    }
     if(SET.players.length>=MAX_PLAYERS){ $('setupErr').textContent='Ten players is the table limit.'; return; }
-    SET.players.push(n);
-    if(SET.roster.indexOf(n)===-1) SET.roster.push(n);
+    ensureReg(canon);
+    SET.players.push(canon);
+    if(SET.roster.indexOf(canon)===-1) SET.roster.push(canon);
     $('newName').value='';
+    renderSetup(); saveSettings();
+  });
+  $('restoreArea').addEventListener('click',function(e){
+    var b=e.target.closest('[data-restore]');
+    if(!b) return;
+    var rg=SET.registry[parseInt(b.getAttribute('data-restore'),10)];
+    if(rg && SET.roster.indexOf(rg.name)===-1) SET.roster.push(rg.name);
     renderSetup(); saveSettings();
   });
   $('newName').addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); $('addNameBtn').click(); } });
@@ -1218,52 +1271,73 @@
     return P;
   }
 
+  /* the full honours catalogue: test() decides who holds it, line() is the
+     personal citation on a profile, b is the generic blurb in the cabinet */
+  function accOf(s){ return s.bidRounds?s.bidsLanded/s.bidRounds:0; }
+  function avgBidOf(s){ return s.bidRounds?s.bidSum/s.bidRounds:0; }
+  var ACH=[
+    {i:'&#9819;',t:'Jammy So-and-So',b:'Win at least half your games (four or more played).',
+     test:function(s){return s.games>=4&&(s.wins+s.draws/2)/s.games>=0.5;},
+     line:function(s){return 'Wins half the games and still insists the deals were cruel.';}},
+    {i:'&#128293;',t:'Streaky Bacon',b:'Win three games on the trot.',
+     test:function(s){return s.bestStreak>=3;},
+     line:function(s){return 'Took '+s.bestStreak+' games on the trot. Nobody enjoyed that except them.';}},
+    {i:'&#129352;',t:'Always the Bridesmaid',b:'Finish second four times.',
+     test:function(s){return s.seconds>=4;},
+     line:function(s){return 'Second place '+s.seconds+' times. So near, yet so reliably far.';}},
+    {i:'&#129348;',t:'Wooden Spoonist',b:'Finish last three times.',
+     test:function(s){return s.lasts>=3;},
+     line:function(s){return 'Props the table up from underneath. Somebody has to.';}},
+    {i:'&#128202;',t:'The Accountant',b:'Land 65% of your bids over 25 or more bid rounds.',
+     test:function(s){return s.bidRounds>=25&&accOf(s)>=0.65;},
+     line:function(s){return 'Bids it, lands it, files it. Suspiciously sensible.';}},
+    {i:'&#127880;',t:'Serial Optimist',b:'Bid big and land under 45% of them (20+ bid rounds).',
+     test:function(s){return s.bidRounds>=20&&accOf(s)<0.45&&avgBidOf(s)>=1.6;},
+     line:function(s){return 'Bids like a lion, delivers like a lost lamb.';}},
+    {i:'&#129418;',t:'The Artful Dodger',b:'Land eight bids of absolutely nothing.',
+     test:function(s){return s.dodgesLanded>=8;},
+     line:function(s){return 'Promises nothing and delivers it flawlessly. '+s.dodgesLanded+' times so far.';}},
+    {i:'&#128123;',t:'Mis&egrave;re Merchant',b:'Keep three mis&egrave;re clean sheets.',
+     test:function(s){return s.misClean>=3;},
+     line:function(s){return 'World-class at losing on purpose. Best not to dwell on what that says.';}},
+    {i:'&#9728;&#65039;',t:'Icarus',b:'Attempt mis&egrave;re four times and rarely survive it.',
+     test:function(s){return s.mis>=4&&s.misClean/s.mis<0.34;},
+     line:function(s){return 'Keeps flying at mis&egrave;re. Keeps catching a trick on the way down.';}},
+    {i:'&#127808;',t:'Blind Luck',b:'Land three blind bids.',
+     test:function(s){return s.blindLanded>=3;},
+     line:function(s){return 'Can&rsquo;t see the cards. Apparently doesn&rsquo;t need to.';}},
+    {i:'&#9968;',t:'Peaked Too Soon',b:'Lead at half time and still lose. Twice.',
+     test:function(s){return s.halfLeadLost>=2;},
+     line:function(s){return 'Leads at half time, then graciously lets everyone back in.';}},
+    {i:'&#128175;',t:'Century Maker',b:'Score a hundred points in a single game.',
+     test:function(s){return s.best>=100;},
+     line:function(s){return 'Cracked a hundred once. It has been mentioned at every game since.';}},
+    {i:'&#128683;',t:'Nul Points',b:'Finish an entire game on zero.',
+     test:function(s){return s.zeroGames>=1;},
+     line:function(s){return 'A whole game without a single point. Genuinely quite hard to do.';}},
+    {i:'&#9203;',t:'Glutton for Punishment',b:'Play twenty games.',
+     test:function(s){return s.games>=20;},
+     line:function(s){return s.games+' games in and still coming back. Hope over experience, weekly.';}},
+    {i:'&#9531;&#9473;&#9531;',t:'The Table Flipper',b:'Flip the table and storm off mid-game.',
+     test:function(s){return s.flips>=1;},
+     line:function(s){return s.flips===1?'Flipped the table and stormed off. The room went quiet. The scoring did not.'
+                                        :'Flipped the table '+s.flips+' times. The furniture has requested a transfer.';}},
+    {i:'&#128682;',t:'You&rsquo;re Fired',b:'Storm off three times.',
+     test:function(s){return s.flips>=3;},
+     line:function(s){return 'Three storm-outs and counting. Hasta la vista, composure.';}},
+    {i:'&#128081;',t:'Flounced Off the Summit',b:'Flip the table while actually winning.',
+     test:function(s){return s.flipsLeading>=1;},
+     line:function(s){return 'Flipped the table while actually winning. Extraordinary scenes.';}},
+    {i:'&#129512;',t:'Sore Loser',b:'Flip the table while dead last.',
+     test:function(s){return s.flipsLast>=1;},
+     line:function(s){return 'Dead last, then gone entirely. Decisive, you have to give them that.';}}
+  ];
   function achievementsFor(s){
-    var a=[];
-    var acc=s.bidRounds?s.bidsLanded/s.bidRounds:0;
-    var avgBid=s.bidRounds?s.bidSum/s.bidRounds:0;
-    if(s.games>=4&&(s.wins+s.draws/2)/s.games>=0.5)
-      a.push(['&#9819;','Jammy So-and-So','Wins half the games and still insists the deals were cruel.']);
-    if(s.bestStreak>=3)
-      a.push(['&#128293;','Streaky Bacon','Took '+s.bestStreak+' games on the trot. Nobody enjoyed that except them.']);
-    if(s.seconds>=4)
-      a.push(['&#129352;','Always the Bridesmaid','Second place '+s.seconds+' times. So near, yet so reliably far.']);
-    if(s.lasts>=3)
-      a.push(['&#129348;','Wooden Spoonist','Props the table up from underneath. Somebody has to.']);
-    if(s.bidRounds>=25&&acc>=0.65)
-      a.push(['&#128202;','The Accountant','Bids it, lands it, files it. Suspiciously sensible.']);
-    if(s.bidRounds>=20&&acc<0.45&&avgBid>=1.6)
-      a.push(['&#127880;','Serial Optimist','Bids like a lion, delivers like a lost lamb.']);
-    if(s.dodgesLanded>=8)
-      a.push(['&#129418;','The Artful Dodger','Promises nothing and delivers it flawlessly. '+s.dodgesLanded+' times so far.']);
-    if(s.misClean>=3)
-      a.push(['&#128123;','Mis&egrave;re Merchant','World-class at losing on purpose. Best not to dwell on what that says.']);
-    if(s.mis>=4&&s.misClean/s.mis<0.34)
-      a.push(['&#9728;&#65039;','Icarus','Keeps flying at mis&egrave;re. Keeps catching a trick on the way down.']);
-    if(s.blindLanded>=3)
-      a.push(['&#127808;','Blind Luck','Can&rsquo;t see the cards. Apparently doesn&rsquo;t need to.']);
-    if(s.halfLeadLost>=2)
-      a.push(['&#9968;','Peaked Too Soon','Leads at half time, then graciously lets everyone back in.']);
-    if(s.best>=100)
-      a.push(['&#128175;','Century Maker','Cracked a hundred once. It has been mentioned at every game since.']);
-    if(s.zeroGames>=1)
-      a.push(['&#128683;','Nul Points','A whole game without a single point. Genuinely quite hard to do.']);
-    if(s.games>=20)
-      a.push(['&#9203;','Glutton for Punishment',s.games+' games in and still coming back. Hope over experience, weekly.']);
-    if(s.flips>=1)
-      a.push(['&#9531;&#9473;&#9531;','The Table Flipper',
-        s.flips===1?'Flipped the table and stormed off. The room went quiet. The scoring did not.'
-                   :'Flipped the table '+s.flips+' times. The furniture has requested a transfer.']);
-    if(s.flips>=3)
-      a.push(['&#128682;','You&rsquo;re Fired','Three storm-outs and counting. Hasta la vista, composure.']);
-    if(s.flipsLeading>=1)
-      a.push(['&#128081;','Flounced Off the Summit','Flipped the table while actually winning. Extraordinary scenes.']);
-    if(s.flipsLast>=1)
-      a.push(['&#129512;','Sore Loser','Dead last, then gone entirely. Decisive, you have to give them that.']);
-    return a;
+    return ACH.filter(function(a){ return a.test(s); })
+              .map(function(a){ return [a.i,a.t,a.line(s)]; });
   }
 
-  var statsSel=null, statsFrom='setup', statsNames=[];
+  var statsSel=null, statsFrom='setup', statsNames=[], statsTab='table', trophyNames=[];
 
   function fmtDate(iso){
     var d=new Date(iso);
@@ -1273,9 +1347,38 @@
   function tile(v,l){ return '<div class="tile"><div class="t-v">'+v+'</div><div class="t-l">'+l+'</div></div>'; }
   function pctOf(a,b){ return b? Math.round(100*a/b)+'%' : '&ndash;'; }
 
+  function renderTrophy(){
+    var stats=computeStats(getHist());
+    trophyNames=Object.keys(stats);
+    var claimed=0, rows='';
+    ACH.forEach(function(a){
+      var holders=trophyNames.filter(function(n){ return a.test(stats[n]); });
+      if(holders.length) claimed++;
+      rows+='<div class="badge'+(holders.length?'':' unclaimed')+'">'+
+        '<span class="b-i">'+a.i+'</span><span style="flex:1">'+
+        '<span class="b-t">'+a.t+'</span><div class="b-s">'+a.b+'</div>'+
+        (holders.length
+          ?'<div class="b-h">'+holders.map(function(n){
+              return '<button class="holder" data-hn="'+trophyNames.indexOf(n)+'">'+esc(n)+'</button>';
+            }).join('')+'</div>'
+          :'<div class="b-h none">Unclaimed</div>')+
+        '</span></div>';
+    });
+    $('statsBody').innerHTML='<div class="panel"><div class="eyebrow">Trophy cabinet</div>'+
+      '<p class="hint" style="margin:6px 0 4px">'+claimed+' of '+ACH.length+' honours claimed. Tap a holder to see their profile.</p>'+
+      rows+'</div>';
+  }
+
+  function syncSeg(){
+    $('segTable').classList.toggle('sel',statsTab==='table');
+    $('segTrophy').classList.toggle('sel',statsTab==='trophy');
+  }
+
   function renderStats(){
     var hist=getHist();
+    syncSeg();
     $('histClear').classList.toggle('hidden',!hist.length);
+    if(statsTab==='trophy'){ renderTrophy(); return; }
     if(!hist.length){
       $('statsBody').innerHTML='<div class="panel" style="text-align:center">'+
         '<div class="eyebrow">Nothing in the book</div>'+
@@ -1305,8 +1408,11 @@
     h+='</div><p class="hint">Won&ndash;lost&ndash;drawn, then the win rate. Tap a name for the full accounting.</p></div>';
 
     /* career */
+    var rg=findReg(s.name);
     h+='<div class="panel"><div class="eyebrow">Career</div>'+
-       '<h2 class="serif" style="font-size:24px;margin-top:4px">'+esc(s.name)+'</h2>';
+       '<h2 class="serif" style="font-size:24px;margin-top:4px">'+esc(s.name)+'</h2>'+
+       (rg?'<p class="hint" style="margin-top:2px">At the table since '+
+           new Date(rg.since).toLocaleDateString('en-GB',{month:'long',year:'numeric'})+'</p>':'');
     var formH='';
     s.form.slice(-8).forEach(function(res){ formH+='<span class="fdot '+res.toLowerCase()+'">'+res+'</span>'; });
     h+='<div class="form-dots">'+formH+'</div>'+
@@ -1365,11 +1471,21 @@
   }
 
   $('statsBody').addEventListener('click',function(e){
+    var hn=e.target.closest('[data-hn]');
+    if(hn){
+      statsSel=trophyNames[parseInt(hn.getAttribute('data-hn'),10)];
+      statsTab='table';
+      renderStats();
+      window.scrollTo(0,0);
+      return;
+    }
     var b=e.target.closest('[data-sel]');
     if(!b) return;
     statsSel=statsNames[parseInt(b.getAttribute('data-sel'),10)];
     renderStats();
   });
+  $('segTable').addEventListener('click',function(){ statsTab='table'; renderStats(); });
+  $('segTrophy').addEventListener('click',function(){ statsTab='trophy'; renderStats(); });
   $('statsBtn').addEventListener('click',function(){ statsFrom='setup'; statsSel=null; showScreen('stats'); });
   $('winStats').addEventListener('click',function(){ statsFrom='win'; statsSel=null; showScreen('stats'); });
   $('statsBack').addEventListener('click',function(){
@@ -1490,6 +1606,20 @@
     var s=lsGet(K_SET);
     SET=clone(DEF_SETTINGS);
     if(s){ Object.keys(SET).forEach(function(k){ if(s[k]!==undefined) SET[k]=s[k]; }); }
+    /* one-time registry build: every name from history, the quick list and the table gets an account */
+    (function(){
+      var seen={};
+      SET.registry.forEach(function(rg){ seen[rg.name.toLowerCase()]=true; });
+      function reg(n,since){
+        var k=n.toLowerCase();
+        if(!seen[k]){ seen[k]=true; SET.registry.push({name:n,since:since}); }
+      }
+      getHist().forEach(function(g){ g.players.forEach(function(n){ reg(n,g.date); }); });
+      var now=new Date().toISOString();
+      SET.roster.forEach(function(n){ reg(n,now); });
+      SET.players.forEach(function(n){ reg(n,now); });
+      saveSettings();
+    })();
     var g=lsGet(K_GAME);
     if(g && g.rounds && g.phase!=='done'){
       G=g;
