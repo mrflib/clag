@@ -1127,13 +1127,17 @@
       var kind=chip.getAttribute('data-kind');
       var p=parseInt(chip.getAttribute('data-p'),10);
       var v=parseInt(chip.getAttribute('data-v'),10);
-      if(kind==='bid') G.draft.bids[p]=v; else G.draft.tricks[p]=v;
+      /* tapping the selected value again clears it */
+      if(kind==='bid') G.draft.bids[p]=(G.draft.bids[p]===v?null:v);
+      else G.draft.tricks[p]=(G.draft.tricks[p]===v?null:v);
       renderGame(); saveGame();
       return;
     }
     var mm=e.target.closest('.mm');
     if(mm){
-      G.draft.made[parseInt(mm.getAttribute('data-p'),10)]=(mm.getAttribute('data-made')==='1');
+      var mp=parseInt(mm.getAttribute('data-p'),10);
+      var mv=(mm.getAttribute('data-made')==='1');
+      G.draft.made[mp]=(G.draft.made[mp]===mv?null:mv);
       renderGame(); saveGame();
       return;
     }
