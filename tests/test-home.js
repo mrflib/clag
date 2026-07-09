@@ -1,0 +1,113 @@
+const puppeteer = require('puppeteer-core');
+let failures = 0;
+const check = (n, ok, x) => { console.log((ok ? 'PASS' : 'FAIL') + '  ' + n + (x ? '  [' + x + ']' : '')); if (!ok) failures++; };
+
+const mock = require('./mock-firestore');
+
+(async () => {
+  const { server: mockSrv } = await mock.start(8792);
+  const browser = await puppeteer.launch({
+    executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new'
+  });
+  const page = await browser.newPage();
+  await mock.reroute(page, 8792);
+  page.on('dialog', d => d.accept());
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.setViewport({ width: 390, height: 900 });
+
+  // served over http so URLSearchParams + replaceState behave like production
+  const APP = 'http://localhost:8646/index.html';
+  await page.goto(APP, { waitUntil: 'load' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'load' });
+
+  // --- home structure
+  check('hero card present', await page.$eval('.home-card', el => /tonight/i.test(el.innerText)));
+  check('no quiet text links on home', await page.evaluate(() => {
+    const setup = document.getElementById('setup');
+    return ![...setup.querySelectorAll(':scope > .panel .btn-quiet, :scope > div > .btn-quiet')]
+      .some(b => b.offsetParent !== null && !b.closest('#setupDetail'));
+  }));
+  check('record book teaser empty state', await page.$eval('#homeChamp', el => /Nothing in the book/i.test(el.innerText)));
+  check('family card offers setup', await page.$eval('#homeFam', el => /Set up family sync/i.test(el.innerText)));
+  check('honours board button present', await page.evaluate(() => !!document.getElementById('statsBtn')));
+
+  // champion teaser with history
+  await page.evaluate(() => {
+    localStorage.setItem('clagHistory', JSON.stringify([{
+      id: 'c1', date: '2026-07-01T19:00:00Z', players: ['Rachel', 'Pete'], scoringMode: 'made',
+      rounds: [{ cards: 2, type: 'normal', bids: [1, 1], made: [true, true], scores: [12, 12] }],
+      totals: [40, 30], up: 1
+    }]));
+  });
+  await page.reload({ waitUntil: 'load' });
+  const champ = await page.$eval('#homeChamp', el => el.innerText);
+  check('champion teaser names last winner', /Rachel/.test(champ) && /Reigning champion/i.test(champ), champ.slice(0, 60));
+
+  // family setup button opens + scrolls to the sync panel
+  await page.click('#homeFamSetup');
+  await new Promise(r => setTimeout(r, 400));
+  check('setup detail opened by family button', await page.$eval('#setupDetail', el => !el.classList.contains('hidden')));
+
+  // create a family -> QR appears on home
+  await page.evaluate(() => document.getElementById('syncCreate').click());
+  await new Promise(r => setTimeout(r, 3000));
+  const code = await page.evaluate(() => JSON.parse(localStorage.getItem('clagSettings')).famCode);
+  check('family created', code && code.length === 24);
+  check('QR rendered on home', await page.evaluate(() => !!document.querySelector('#qrHome svg')));
+  check('code shown on home', await page.$eval('#homeFam', el => el.innerText.includes(
+    JSON.parse(localStorage.getItem('clagSettings')).famCode)));
+  // QR encodes the invite URL: decode by checking module count parity is impossible cheaply;
+  // instead assert the library was fed the right string by regenerating and comparing markup
+  const qrMatches = await page.evaluate(() => {
+    const q = qrcode(0, 'M');
+    q.addData('https://mrflib.github.io/clag/?join=' + JSON.parse(localStorage.getItem('clagSettings')).famCode);
+    q.make();
+    const d = document.createElement('div');
+    d.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    return d.innerHTML === document.getElementById('qrHome').innerHTML;
+  });
+  check('QR encodes the invite link', qrMatches);
+
+  // --- invite flow on a second fresh "phone"
+  const ctxB = await browser.createBrowserContext();
+  const B = await ctxB.newPage();
+  await mock.reroute(B, 8792);
+  B.on('dialog', d => d.accept());
+  await B.setViewport({ width: 390, height: 900 });
+  await B.goto(APP + '?join=' + code, { waitUntil: 'load' });
+  await B.evaluate(() => localStorage.clear());
+  await B.reload({ waitUntil: 'load' }); // reload keeps the query? cleaned by replaceState; go again with param
+  await B.goto(APP + '?join=' + code, { waitUntil: 'load' });
+  check('invite card shows', await B.$eval('#inviteArea', el => /invited/i.test(el.innerText)));
+  check('url cleaned after arrival', await B.evaluate(() => !location.search.includes('join')));
+  // decline path
+  await B.click('#joinNo');
+  check('not-now dismisses invite', await B.$eval('#inviteArea', el => el.innerHTML === ''));
+  // accept path
+  await B.goto(APP + '?join=' + code, { waitUntil: 'load' });
+  await B.click('#joinYes');
+  await new Promise(r => setTimeout(r, 3500));
+  const codeB = await B.evaluate(() => JSON.parse(localStorage.getItem('clagSettings')).famCode);
+  check('join sets the family code', codeB === code);
+  const histB = await B.evaluate(() => (JSON.parse(localStorage.getItem('clagHistory') || '[]')).length);
+  check('joined phone pulled the record book', histB === 1, 'games=' + histB);
+  // arriving again with the same param while joined: no invite
+  await B.goto(APP + '?join=' + code, { waitUntil: 'load' });
+  check('already-joined ignores invite param', await B.$eval('#inviteArea', el => el.innerHTML === ''));
+
+  // invalid code ignored
+  await B.goto(APP + '?join=short', { waitUntil: 'load' });
+  check('bad code ignored', await B.$eval('#inviteArea', el => el.innerHTML === ''));
+
+  mockSrv.close();
+  console.log('mock firestore closed');
+
+  const realErrors = errors.filter(e => !/manifest|CORS|Failed to load/.test(e));
+  check('no page errors', realErrors.length === 0, realErrors.slice(0, 2).join('|'));
+
+  await browser.close();
+  console.log(failures ? '\n' + failures + ' FAILURES' : '\nALL HOME/QR TESTS PASSED');
+  process.exit(failures ? 1 : 0);
+})().catch(e => { console.error('HARNESS ERROR', e); process.exit(2); });
