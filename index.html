@@ -259,6 +259,8 @@
   .win-card .w-pts{font-size:15px;color:var(--muted);margin-bottom:16px}
   .win-list{text-align:left;margin:0 auto 20px;max-width:280px}
   .win-list .lead-row{padding:6px 0}
+  .win-honour{font-size:13.5px;color:var(--ink);margin:5px 0 12px;line-height:1.5}
+  .win-honour b{font-weight:700}
 
   /* ---------- honours board ---------- */
   .stat-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
@@ -455,6 +457,7 @@
       <h2 id="winName"></h2>
       <div class="w-pts" id="winPts"></div>
       <div class="win-list" id="winList"></div>
+      <div id="winHonours"></div>
       <p class="hint" style="margin:-8px 0 14px" id="winBook">That&rsquo;s gone in the book.</p>
       <button class="btn btn-gold" id="winStats" style="margin-bottom:10px">See the honours board</button>
       <button class="btn btn-ghost" id="winReview" style="margin-bottom:10px;color:var(--ink);border-color:var(--card-edge)">Back to the scoreboard</button>
@@ -1255,6 +1258,14 @@
          '<span class="l-pts">'+t[pi]+'</span></div>';
     });
     $('winList').innerHTML=h;
+    var hb='';
+    if(LAST_HONOURS.length){
+      hb='<div class="eyebrow" style="margin-bottom:4px">Into the book</div>';
+      LAST_HONOURS.forEach(function(hn){
+        hb+='<div class="win-honour">'+hn.icon+' <b>'+esc(hn.name)+'</b> earns '+hn.title+'</div>';
+      });
+    }
+    $('winHonours').innerHTML=hb;
     $('winBook').innerHTML = G.test ? 'Test game &mdash; nothing goes in the book.' : 'That&rsquo;s gone in the book.';
     $('winOverlay').classList.remove('hidden');
     $('aceBtn').classList.add('hidden');
@@ -1380,7 +1391,9 @@
   /* ================= history ================= */
   function getHist(){ return lsGet(K_HIST)||[]; }
 
+  var LAST_HONOURS=[];
   function recordGame(){
+    LAST_HONOURS=[];
     if(!G || G.test) return;
     if(!G.id) G.id='g'+Date.now();
     var hist=getHist();
@@ -1403,11 +1416,23 @@
       totals:totals(),
       up:Date.now()
     };
+    var without=hist.filter(function(x){ return x.id!==rec.id; });
     var found=false;
     for(var i=0;i<hist.length;i++){ if(hist[i].id===rec.id){ hist[i]=rec; found=true; break; } }
     if(!found) hist.push(rec);
     if(hist.length>300) hist=hist.slice(hist.length-300);
     lsSet(K_HIST,hist);
+
+    /* honours earned by this game = achievements held now but not before it */
+    var bs=computeStats(without), as=computeStats(hist);
+    G.players.forEach(function(n){
+      var had={};
+      if(bs[n]) achievementsFor(bs[n]).forEach(function(a){ had[a[1]]=1; });
+      if(as[n]) achievementsFor(as[n]).forEach(function(a){
+        if(!had[a[1]]) LAST_HONOURS.push({name:n,icon:a[0],title:a[1]});
+      });
+    });
+
     syncNow(true);
   }
 
@@ -1440,7 +1465,9 @@
         pts:0,best:0,bigRound:0,form:[],winStreak:0,bestStreak:0,run:0,bestRun:0,
         bidRounds:0,bidsLanded:0,bidSum:0,dodges:0,dodgesLanded:0,
         mis:0,misClean:0,blind:0,blindLanded:0,halfLeadLost:0,zeroGames:0,
-        flips:0,flipsLeading:0,flipsLast:0,rejoins:0};
+        flips:0,flipsLeading:0,flipsLast:0,rejoins:0,
+        lossStreak:0,bestLossStreak:0,lazarus:0,perfectGames:0,oneMissed:0,bigLanded:0,
+        becky:0,beckyLanded:0,firstWinIdx:-1,noBidGames:0,beatenBy:{}};
       return P[n];
     }
     hist.forEach(function(g){
@@ -1452,7 +1479,7 @@
       var half=Math.floor(g.rounds.length/2);
       var cum=g.players.map(function(){ return 0; });
       g.rounds.slice(0,half).forEach(function(r){ if(r.scores) r.scores.forEach(function(sc,i){ cum[i]+=sc; }); });
-      var halfMax=Math.max.apply(null,cum);
+      var halfMax=Math.max.apply(null,cum), halfMin=Math.min.apply(null,cum);
 
       g.players.forEach(function(name,i){
         var s=forName(name), tot=g.totals[i];
@@ -1466,7 +1493,14 @@
         s.form.push(res);
         s.winStreak = res==='W' ? s.winStreak+1 : 0;
         if(s.winStreak>s.bestStreak) s.bestStreak=s.winStreak;
+        s.lossStreak = res==='L' ? s.lossStreak+1 : 0;
+        if(s.lossStreak>s.bestLossStreak) s.bestLossStreak=s.lossStreak;
+        if(res==='W'&&s.firstWinIdx===-1) s.firstWinIdx=s.form.length-1;
         if(cum[i]===halfMax&&halfMax>0&&res!=='W') s.halfLeadLost++;
+        if(cum[i]===halfMin&&halfMin<halfMax&&res==='W') s.lazarus++;
+        g.players.forEach(function(oppName,j){
+          if(j!==i&&g.totals[j]>tot) s.beatenBy[oppName]=(s.beatenBy[oppName]||0)+1;
+        });
 
         spellsIn(g,i).forEach(function(sp){
           s.flips++;
@@ -1478,6 +1512,7 @@
           if(cumQ[i]===qMin) s.flipsLast++;
         });
 
+        var gameBidRounds=0, gameBidsLanded=0, gameBidSum=0;
         g.rounds.forEach(function(r,ri){
           if(!r.scores) return;
           if(!presentIn(g,i,ri)) return;
@@ -1487,12 +1522,18 @@
           else if(r.bids&&r.bids[i]!==null&&r.bids[i]!==undefined){
             var b=r.bids[i];
             s.bidRounds++; s.bidSum+=b;
-            if(landed) s.bidsLanded++;
+            gameBidRounds++; gameBidSum+=b;
+            if(landed){ s.bidsLanded++; gameBidsLanded++; }
             if(b===0){ s.dodges++; if(landed) s.dodgesLanded++; }
+            if(b===1&&!landed) s.oneMissed++;
+            if(b>=5&&landed) s.bigLanded++;
             if(r.type==='blind'){ s.blind++; if(landed) s.blindLanded++; }
+            if(r.type==='becky'){ s.becky++; if(landed) s.beckyLanded++; }
           }
           if(landed){ s.run++; if(s.run>s.bestRun) s.bestRun=s.run; } else s.run=0;
         });
+        if(gameBidRounds>=5&&gameBidsLanded===gameBidRounds) s.perfectGames++;
+        if(gameBidRounds>=5&&gameBidSum===0) s.noBidGames++;
       });
     });
     return P;
@@ -1503,61 +1544,105 @@
   function accOf(s){ return s.bidRounds?s.bidsLanded/s.bidRounds:0; }
   function avgBidOf(s){ return s.bidRounds?s.bidSum/s.bidRounds:0; }
   var ACH=[
-    {i:'&#9819;',t:'Jammy So-and-So',b:'Win at least half your games (four or more played).',
+    {i:'&#9819;',t:'Jammy',b:'Win at least half your games (four or more played).',
      test:function(s){return s.games>=4&&(s.wins+s.draws/2)/s.games>=0.5;},
-     line:function(s){return 'Wins half the games and still insists the deals were cruel.';}},
+     line:function(s){return 'Somehow keeps winning. Nobody can explain it, least of all them.';}},
     {i:'&#128293;',t:'Streaky Bacon',b:'Win three games on the trot.',
      test:function(s){return s.bestStreak>=3;},
-     line:function(s){return 'Took '+s.bestStreak+' games on the trot. Nobody enjoyed that except them.';}},
+     line:function(s){return s.bestStreak+' wins on the trot. It won&rsquo;t last, and everyone knows it.';}},
     {i:'&#129352;',t:'Always the Bridesmaid',b:'Finish second four times.',
      test:function(s){return s.seconds>=4;},
-     line:function(s){return 'Second place '+s.seconds+' times. So near, yet so reliably far.';}},
+     line:function(s){return 'Second place '+s.seconds+' times. Always nearly.';}},
     {i:'&#129348;',t:'Wooden Spoonist',b:'Finish last three times.',
      test:function(s){return s.lasts>=3;},
-     line:function(s){return 'Props the table up from underneath. Somebody has to.';}},
+     line:function(s){return 'Holds the table up from underneath. Somebody has to.';}},
     {i:'&#128202;',t:'The Accountant',b:'Land 65% of your bids over 25 or more bid rounds.',
      test:function(s){return s.bidRounds>=25&&accOf(s)>=0.65;},
-     line:function(s){return 'Bids it, lands it, files it. Suspiciously sensible.';}},
+     line:function(s){return 'Bids it, lands it, writes it down.';}},
     {i:'&#127880;',t:'Serial Optimist',b:'Bid big and land under 45% of them (20+ bid rounds).',
      test:function(s){return s.bidRounds>=20&&accOf(s)<0.45&&avgBidOf(s)>=1.6;},
-     line:function(s){return 'Bids like a lion, delivers like a lost lamb.';}},
+     line:function(s){return 'Bids like a lion, delivers like a lamb.';}},
     {i:'&#129418;',t:'The Artful Dodger',b:'Land eight bids of absolutely nothing.',
      test:function(s){return s.dodgesLanded>=8;},
-     line:function(s){return 'Promises nothing and delivers it flawlessly. '+s.dodgesLanded+' times so far.';}},
+     line:function(s){return 'Promises nothing and delivers it perfectly.';}},
     {i:'&#128123;',t:'Mis&egrave;re Merchant',b:'Keep three mis&egrave;re clean sheets.',
      test:function(s){return s.misClean>=3;},
-     line:function(s){return 'World-class at losing on purpose. Best not to dwell on what that says.';}},
+     line:function(s){return 'Genuinely excellent at losing on purpose.';}},
     {i:'&#9728;&#65039;',t:'Icarus',b:'Attempt mis&egrave;re four times and rarely survive it.',
      test:function(s){return s.mis>=4&&s.misClean/s.mis<0.34;},
-     line:function(s){return 'Keeps flying at mis&egrave;re. Keeps catching a trick on the way down.';}},
+     line:function(s){return 'Keeps flying at mis&egrave;re. Keeps coming down with a trick.';}},
     {i:'&#127808;',t:'Blind Luck',b:'Land three blind bids.',
      test:function(s){return s.blindLanded>=3;},
-     line:function(s){return 'Can&rsquo;t see the cards. Apparently doesn&rsquo;t need to.';}},
+     line:function(s){return 'Can&rsquo;t see the cards and it isn&rsquo;t holding them back.';}},
     {i:'&#9968;',t:'Peaked Too Soon',b:'Lead at half time and still lose. Twice.',
      test:function(s){return s.halfLeadLost>=2;},
-     line:function(s){return 'Leads at half time, then graciously lets everyone back in.';}},
+     line:function(s){return 'Leads at half time. Just not at full time.';}},
     {i:'&#128175;',t:'Century Maker',b:'Score a hundred points in a single game.',
      test:function(s){return s.best>=100;},
-     line:function(s){return 'Cracked a hundred once. It has been mentioned at every game since.';}},
+     line:function(s){return 'A hundred points in one game. Still being mentioned.';}},
     {i:'&#128683;',t:'Nul Points',b:'Finish an entire game on zero.',
      test:function(s){return s.zeroGames>=1;},
-     line:function(s){return 'A whole game without a single point. Genuinely quite hard to do.';}},
+     line:function(s){return 'A whole game without scoring. Takes a special talent.';}},
     {i:'&#9203;',t:'Glutton for Punishment',b:'Play twenty games.',
      test:function(s){return s.games>=20;},
-     line:function(s){return s.games+' games in and still coming back. Hope over experience, weekly.';}},
+     line:function(s){return s.games+' games in and still coming back for more.';}},
     {i:'&#9531;&#9473;&#9531;',t:'The Table Flipper',b:'Flip the table and storm off mid-game.',
      test:function(s){return s.flips>=1;},
-     line:function(s){return s.flips===1?'Flipped the table and stormed off. The room went quiet. The scoring did not.'
-                                        :'Flipped the table '+s.flips+' times. The furniture has requested a transfer.';}},
+     line:function(s){return 'Flipped the table and stormed off. The scoring carried on without them.';}},
     {i:'&#128682;',t:'You&rsquo;re Fired',b:'Storm off three times.',
      test:function(s){return s.flips>=3;},
-     line:function(s){return 'Three storm-outs and counting. Hasta la vista, composure.';}},
+     line:function(s){return 'Three storm-outs and counting.';}},
     {i:'&#128081;',t:'Flounced Off the Summit',b:'Flip the table while actually winning.',
      test:function(s){return s.flipsLeading>=1;},
-     line:function(s){return 'Flipped the table while actually winning. Extraordinary scenes.';}},
+     line:function(s){return 'Flipped the table while winning. Nobody has worked out why.';}},
     {i:'&#129512;',t:'Sore Loser',b:'Flip the table while dead last.',
      test:function(s){return s.flipsLast>=1;},
-     line:function(s){return 'Dead last, then gone entirely. Decisive, you have to give them that.';}}
+     line:function(s){return 'Dead last, then gone. At least it was decisive.';}},
+    {i:'&#129398;',t:'The Wilderness Years',b:'Lose five games on the trot.',
+     test:function(s){return s.bestLossStreak>=5;},
+     line:function(s){return s.bestLossStreak+' defeats on the trot. A tough watch.';}},
+    {i:'&#9904;&#65039;',t:'Lazarus',b:'Dead last at half time, then win.',
+     test:function(s){return s.lazarus>=1;},
+     line:function(s){return 'Dead last at half time. Won anyway.';}},
+    {i:'&#127919;',t:'The Full Clag',b:'Land every bid in one game (five or more bid rounds).',
+     test:function(s){return s.perfectGames>=1;},
+     line:function(s){return 'Landed every single bid in a game. Once.';}},
+    {i:'&#128584;',t:'One Job',b:'Bid exactly one trick and miss it, five times.',
+     test:function(s){return s.oneMissed>=5;},
+     line:function(s){return 'Bid one trick. Missed it. '+s.oneMissed+' separate times.';}},
+    {i:'&#127914;',t:'Show Pony',b:'Land a bid of five or more.',
+     test:function(s){return s.bigLanded>=1;},
+     line:function(s){return 'Bid five and landed the lot.';}},
+    {i:'&#128561;',t:'Blind Panic',b:'Five blind bids without landing one.',
+     test:function(s){return s.blind>=5&&s.blindLanded===0;},
+     line:function(s){return 'Five blind bids, none landed. The cards know.';}},
+    {i:'&#129309;',t:'The Diplomat',b:'Share the title twice.',
+     test:function(s){return s.draws>=2;},
+     line:function(s){return 'Two shared titles. Can&rsquo;t quite win, won&rsquo;t quite lose.';}},
+    {i:'&#127922;',t:'Becky&rsquo;s Revenge',b:'Land three face-down (Becky) bids.',
+     test:function(s){return s.beckyLanded>=3;},
+     line:function(s){return 'Landed the face-down round three times. Pure luck, happily taken.';}},
+    {i:'&#129518;',t:'The Long Count',b:'A thousand career points.',
+     test:function(s){return s.pts>=1000;},
+     line:function(s){return 'A thousand career points, one evening at a time.';}},
+    {i:'&#129681;',t:'The Participant',b:'Ten or more games without a win.',
+     test:function(s){return s.games>=10&&s.wins===0;},
+     line:function(s){return s.games+' games, no wins yet. The trying continues.';}},
+    {i:'&#128035;',t:'Beginner&rsquo;s Luck',b:'Win your very first game.',
+     test:function(s){return s.form.length>0&&s.form[0]==='W';},
+     line:function(s){return 'Won their very first game. Peaked early.';}},
+    {i:'&#128330;',t:'Conscientious Objector',b:'A whole game without bidding a single trick.',
+     test:function(s){return s.noBidGames>=1;},
+     line:function(s){return 'An entire game without bidding a single trick.';}},
+    {i:'&#128034;',t:'Slow Burner',b:'First win came after eight or more games.',
+     test:function(s){return s.firstWinIdx>=8;},
+     line:function(s){return 'Took '+(s.firstWinIdx+1)+' games to win one. Got there in the end.';}},
+    {i:'&#127932;',t:'Metronome',b:'Land ten bids in a row.',
+     test:function(s){return s.bestRun>=10;},
+     line:function(s){return 'Ten landed bids on the bounce. Set your watch by them.';}},
+    {i:'&#8617;&#65039;',t:'The Prodigal',b:'Flip the table, then rejoin the same game.',
+     test:function(s){return s.rejoins>=1;},
+     line:function(s){return 'Stormed off, then came back to finish the game.';}}
   ];
   function achievementsFor(s){
     return ACH.filter(function(a){ return a.test(s); })
@@ -1648,8 +1733,13 @@
        tile(s.games,'Played')+tile(s.wins,'Won')+tile(pctOf(s.wins,s.games),'Win rate')+
        tile(s.games?Math.round(s.pts/s.games):0,'Points a game')+tile(s.best,'Best game')+tile(s.bestStreak,'Best win streak')+
        '</div>';
+    var nem=null,nc=0;
+    Object.keys(s.beatenBy).forEach(function(k){ if(s.beatenBy[k]>nc){ nc=s.beatenBy[k]; nem=k; } });
+    if(nem&&nc>=3)
+      h+='<div class="mini-row" style="margin-top:10px"><span class="mr-l">Nemesis</span>'+
+         '<span class="mr-v">'+esc(nem)+' &middot; beaten by them '+nc+' times</span></div>';
     if(s.flips>0)
-      h+='<div class="mini-row" style="margin-top:10px"><span class="mr-l">Tables flipped</span>'+
+      h+='<div class="mini-row"'+(nem&&nc>=3?'':' style="margin-top:10px"')+'><span class="mr-l">Tables flipped</span>'+
          '<span class="mr-v" style="color:var(--red)">&#9531;&#9473;&#9531; &times;'+s.flips+'</span></div>';
     h+='</div>';
 
