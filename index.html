@@ -427,6 +427,7 @@
     </div>
 
     <button class="btn btn-ghost" id="undoBtn" style="margin-bottom:10px">Reopen previous round</button>
+    <button class="btn btn-ghost" id="tableBtn" style="margin-bottom:10px">Bring someone in &middot; or back</button>
     <button class="btn btn-flip" id="flipBtn" style="margin-bottom:10px">&#9531;&#9473;&#9531; &nbsp;Flip the table &amp; storm off</button>
     <button class="btn btn-quiet" id="newGameBtn" style="color:rgba(247,243,234,.55)">Start a new game</button>
     <p class="footer-note">Bid made = 10 pts + 2 per trick bid &middot; Mis&egrave;re = 10 pts for a clean sheet<br>Dealer bids last and can&rsquo;t make the bids add up.</p>
@@ -459,6 +460,11 @@
       <button class="btn btn-ghost" id="winReview" style="margin-bottom:10px;color:var(--ink);border-color:var(--card-edge)">Back to the scoreboard</button>
       <button class="btn btn-quiet" id="winNew">Start a new game</button>
     </div>
+  </div>
+
+  <!-- ============ JOINERS & RETURNERS ============ -->
+  <div id="tableOverlay" class="overlay hidden">
+    <div class="win-card" id="tableCard" style="text-align:left"></div>
   </div>
 
   <!-- ============ TABLE FLIP ============ -->
@@ -543,10 +549,23 @@
     return o; /* leader first ... dealer last */
   }
 
-  /* out of the game from the round they flipped the table in */
-  function isOut(pi, roundIdx){ return G.quitAt && G.quitAt[pi]!==null && roundIdx>=G.quitAt[pi]; }
+  /* presence: joined by this round, and not inside an away spell (a table flip
+     opens a spell; rejoining closes it, so the missed rounds stay missed) */
+  function isAway(pi, roundIdx){
+    var sp=G.away[pi]||[];
+    for(var k=0;k<sp.length;k++){
+      var to=sp[k].to;
+      if(roundIdx>=sp[k].from && (to===null||to===undefined||roundIdx<to)) return true;
+    }
+    return false;
+  }
+  function isActive(pi, roundIdx){ return (G.joinedAt[pi]||0)<=roundIdx && !isAway(pi, roundIdx); }
+  function awayNow(pi){
+    var sp=G.away[pi]||[];
+    return sp.length>0 && (sp[sp.length-1].to===null||sp[sp.length-1].to===undefined);
+  }
   function activeOrder(roundIdx){
-    return orderFor(roundIdx, G.players.length).filter(function(pi){ return !isOut(pi, roundIdx); });
+    return orderFor(roundIdx, G.players.length).filter(function(pi){ return isActive(pi, roundIdx); });
   }
 
   function scoreOne(type, bid, madeOrTricks, mode){
@@ -561,7 +580,7 @@
   }
 
   function totals(){
-    var t=G.players.map(function(){return 0;});
+    var t=G.players.map(function(_,i){ return (G.adjust&&G.adjust[i])||0; });
     G.rounds.forEach(function(r){ if(r.scores) r.scores.forEach(function(p,i){ t[i]+=p; }); });
     return t;
   }
@@ -853,7 +872,9 @@
       scoringMode:SET.scoringMode,
       sound:SET.sound,
       rounds:buildRounds(),
-      quitAt:SET.players.map(function(){return null;}),
+      joinedAt:SET.players.map(function(){return 0;}),
+      away:SET.players.map(function(){return [];}),
+      adjust:SET.players.map(function(){return 0;}),
       test:!!SET.testMode,
       idx:0, phase:null, draft:null
     };
@@ -894,7 +915,7 @@
     if(mode==='made'){ r.made=G.draft.made.slice(); r.tricks=null; }
     else{ r.tricks=G.draft.tricks.slice(); r.made=null; }
     r.scores = G.players.map(function(_,i){
-      if(isOut(i,G.idx)) return 0;
+      if(!isActive(i,G.idx)) return 0;
       var bid = r.bids ? r.bids[i] : 0;
       return scoreOne(r.type, bid, mode==='made'?r.made[i]:r.tricks[i], mode);
     });
@@ -986,6 +1007,7 @@
     renderScores();
     $('undoBtn').style.display=(G.idx>0||G.phase==='done')?'block':'none';
     $('flipBtn').style.display=done?'none':'block';
+    $('tableBtn').style.display=done?'none':'block';
   }
 
   function chipRow(kind, playerIdx, max, val, opts){
@@ -1157,7 +1179,7 @@
     G.rounds.forEach(function(r){
       if(r.scores){
         played++;
-        if(r.bids) r.bids.forEach(function(b,pi){ bidTotals[pi]+=b; });
+        if(r.bids) r.bids.forEach(function(b,pi){ bidTotals[pi]+=(b||0); });
       }
     });
     for(var i=G.rounds.length-1;i>=0;i--){ if(G.rounds[i].scores){ last=G.rounds[i]; break; } }
@@ -1168,7 +1190,7 @@
     var h='';
     order.forEach(function(pi){
       var crown=(any&&t[pi]===top&&top>0)?'<span class="crown">&#9819;</span>':'';
-      var gone=(G.quitAt&&G.quitAt[pi]!==null)?'<span class="fliptag">&#9531;&#9473;&#9531;</span>':'';
+      var gone=awayNow(pi)?'<span class="fliptag">&#9531;&#9473;&#9531;</span>':'';
       var lastPts=last?'<span class="l-last">+'+last.scores[pi]+'</span>':'';
       var made=any?'<span class="l-made">bid '+bidTotals[pi]+'</span>':'';
       h+='<div class="lead-row"><span class="l-name">'+esc(G.players[pi])+crown+gone+'</span>'+
@@ -1186,7 +1208,7 @@
       var lbl=r.type==='normal'?r.cards+'&#9827;':ti.short;
       g+='<tr><td class="rlabel">'+lbl+'</td>';
       r.scores.forEach(function(s,pi){
-        if(isOut(pi,ri)){ g+='<td class="miss">&mdash;</td>'; return; }
+        if(!isActive(pi,ri)){ g+='<td class="miss">&mdash;</td>'; return; }
         var bid=r.bids?r.bids[pi]:null;
         var hit=s>0;
         var bt;
@@ -1199,6 +1221,11 @@
     if(played>0){
       g+='<tr><td class="rlabel">Bids</td>';
       bidTotals.forEach(function(bx){ g+='<td>'+bx+'</td>'; });
+      g+='</tr>';
+    }
+    if(G.adjust&&G.adjust.some(function(a){ return a>0; })){
+      g+='<tr><td class="rlabel">In at</td>';
+      G.adjust.forEach(function(a){ g+='<td>'+(a>0?'+'+a:'&middot;')+'</td>'; });
       g+='</tr>';
     }
     g+='<tr class="totals"><td class="rlabel">Total</td>';
@@ -1223,7 +1250,7 @@
     $('winPts').textContent=(tie.length>1?'Tied on ':'Wins with ')+t[winIdx]+' points';
     var h='';
     order.forEach(function(pi,rank){
-      var gone=(G.quitAt&&G.quitAt[pi]!==null)?' <span class="fliptag">&#9531;&#9473;&#9531;</span>':'';
+      var gone=awayNow(pi)?' <span class="fliptag">&#9531;&#9473;&#9531;</span>':'';
       h+='<div class="lead-row"><span class="l-name">'+(rank+1)+'. '+esc(G.players[pi])+gone+'</span>'+
          '<span class="l-pts">'+t[pi]+'</span></div>';
     });
@@ -1365,7 +1392,14 @@
       rounds:G.rounds.map(function(r){
         return {cards:r.cards,type:r.type,bids:r.bids,made:r.made,tricks:r.tricks,scores:r.scores};
       }),
-      quitAt:G.quitAt?G.quitAt.slice():G.players.map(function(){return null;}),
+      joinedAt:G.joinedAt.slice(),
+      away:clone(G.away),
+      adjust:G.adjust.slice(),
+      /* legacy alias so phones on older versions still dash out open flips */
+      quitAt:G.away.map(function(sp){
+        var o=sp.length?sp[sp.length-1]:null;
+        return (o&&(o.to===null||o.to===undefined))?o.from:null;
+      }),
       totals:totals(),
       up:Date.now()
     };
@@ -1378,6 +1412,27 @@
   }
 
   /* ================= honours board ================= */
+  /* was this player at the table for this round of this recorded game?
+     New records carry joinedAt + away spells; old ones only quitAt. */
+  function presentIn(g,i,ri){
+    if(g.joinedAt && ri<(g.joinedAt[i]||0)) return false;
+    if(g.away){
+      var sp=g.away[i]||[];
+      for(var k=0;k<sp.length;k++){
+        var to=sp[k].to;
+        if(ri>=sp[k].from && (to===null||to===undefined||ri<to)) return false;
+      }
+      return true;
+    }
+    var qa=g.quitAt?g.quitAt[i]:null;
+    return !(qa!==null&&qa!==undefined&&ri>=qa);
+  }
+  function spellsIn(g,i){
+    if(g.away) return g.away[i]||[];
+    var qa=g.quitAt?g.quitAt[i]:null;
+    return (qa!==null&&qa!==undefined)?[{from:qa,to:null}]:[];
+  }
+
   function computeStats(hist){
     var P={};
     function forName(n){
@@ -1385,7 +1440,7 @@
         pts:0,best:0,bigRound:0,form:[],winStreak:0,bestStreak:0,run:0,bestRun:0,
         bidRounds:0,bidsLanded:0,bidSum:0,dodges:0,dodgesLanded:0,
         mis:0,misClean:0,blind:0,blindLanded:0,halfLeadLost:0,zeroGames:0,
-        flips:0,flipsLeading:0,flipsLast:0};
+        flips:0,flipsLeading:0,flipsLast:0,rejoins:0};
       return P[n];
     }
     hist.forEach(function(g){
@@ -1413,18 +1468,19 @@
         if(s.winStreak>s.bestStreak) s.bestStreak=s.winStreak;
         if(cum[i]===halfMax&&halfMax>0&&res!=='W') s.halfLeadLost++;
 
-        var qa = g.quitAt ? g.quitAt[i] : null;
-        if(qa!==null&&qa!==undefined){
+        spellsIn(g,i).forEach(function(sp){
           s.flips++;
+          if(sp.to!==null&&sp.to!==undefined) s.rejoins++;
           var cumQ=g.players.map(function(){ return 0; });
-          g.rounds.slice(0,qa).forEach(function(r){ if(r.scores) r.scores.forEach(function(sc,j){ cumQ[j]+=sc; }); });
+          g.rounds.slice(0,sp.from).forEach(function(r){ if(r.scores) r.scores.forEach(function(sc,j){ cumQ[j]+=sc; }); });
           var qMax=Math.max.apply(null,cumQ), qMin=Math.min.apply(null,cumQ);
           if(cumQ[i]===qMax&&qMax>0) s.flipsLeading++;
           if(cumQ[i]===qMin) s.flipsLast++;
-        }
+        });
 
-        g.rounds.forEach(function(r){
+        g.rounds.forEach(function(r,ri){
           if(!r.scores) return;
+          if(!presentIn(g,i,ri)) return;
           var sc=r.scores[i], landed=sc>0;
           if(sc>s.bigRound) s.bigRound=sc;
           if(r.type==='misere'){ s.mis++; if(landed) s.misClean++; }
@@ -1683,6 +1739,178 @@
     showScreen('setup');
   }
 
+  /* ================= joiners & returners ================= */
+  function roundUntouched(){
+    var r=G.rounds[G.idx];
+    if(!r||r.scores||!G.draft) return false;
+    return G.players.every(function(_,i){
+      return G.draft.bids[i]===null&&G.draft.tricks[i]===null&&G.draft.made[i]===null;
+    });
+  }
+  function joinRoundIdx(){ return roundUntouched()?G.idx:G.idx+1; }
+
+  function insertSlot(k,name,joinRound,startPts){
+    G.players.splice(k,0,name);
+    G.joinedAt.splice(k,0,joinRound);
+    G.away.splice(k,0,[]);
+    G.adjust.splice(k,0,startPts);
+    G.rounds.forEach(function(r){
+      if(r.bids) r.bids.splice(k,0,null);
+      if(r.tricks) r.tricks.splice(k,0,null);
+      if(r.made) r.made.splice(k,0,null);
+      if(r.scores) r.scores.splice(k,0,0);
+    });
+    if(G.draft){ G.draft.bids.splice(k,0,null); G.draft.tricks.splice(k,0,null); G.draft.made.splice(k,0,null); }
+  }
+  function moveSlot(from,to){
+    if(from===to) return;
+    function mv(arr){ if(!arr) return; var v=arr.splice(from,1)[0]; arr.splice(to,0,v); }
+    mv(G.players); mv(G.joinedAt); mv(G.away); mv(G.adjust);
+    G.rounds.forEach(function(r){ mv(r.bids); mv(r.tricks); mv(r.made); mv(r.scores); });
+    if(G.draft){ mv(G.draft.bids); mv(G.draft.tricks); mv(G.draft.made); }
+  }
+
+  var tbl={mode:null,name:null,pi:null};
+
+  function tableBlocked(){
+    if(joinRoundIdx()>=G.rounds.length) return 'The game&rsquo;s all but done &mdash; no room this hand.';
+    return null;
+  }
+
+  function renderTablePick(){
+    tbl={mode:'pick',name:null,pi:null};
+    var blocked=tableBlocked();
+    var h='<h2 class="serif" style="font-size:24px;text-align:center">The table</h2>';
+    if(blocked){
+      h+='<p class="hint" style="text-align:center;margin-top:10px">'+blocked+'</p>'+
+         '<button class="btn btn-quiet" id="tblCancel" style="margin-top:12px">Fair enough</button>';
+      $('tableCard').innerHTML=h;
+      return;
+    }
+    var away=[];
+    G.players.forEach(function(p,i){ if(awayNow(i)) away.push(i); });
+    if(away.length){
+      h+='<div class="eyebrow" style="margin-top:14px">Back from the huff</div>';
+      away.forEach(function(pi){
+        h+='<button class="btn btn-gold" data-treturn="'+pi+'" style="margin-top:8px">'+esc(G.players[pi])+' returns</button>';
+      });
+      h+='<p class="hint">They come back on the score they left with.</p>';
+    }
+    h+='<div class="eyebrow" style="margin-top:14px">Bring someone in</div>';
+    var chips='';
+    SET.registry.forEach(function(rg,gi){
+      if(!G.players.some(function(p){ return p.toLowerCase()===rg.name.toLowerCase(); }))
+        chips+='<span class="r-chip"><button class="r-add" data-tjoin="'+gi+'">'+esc(rg.name)+' +</button></span>';
+    });
+    if(chips) h+='<div class="roster" style="margin-top:10px">'+chips+'</div>';
+    h+='<div class="add-row"><input type="text" id="tblNewName" placeholder="Someone new" maxlength="14" autocomplete="off">'+
+       '<button id="tblAddName" aria-label="Add">+</button></div>'+
+       '<p class="hint" id="tblErr" style="color:var(--red);min-height:0;margin-top:8px"></p>'+
+       '<button class="btn btn-quiet" id="tblCancel">Never mind</button>';
+    $('tableCard').innerHTML=h;
+  }
+
+  function seatLabel(order,k){
+    if(k===0) return 'Seat 1 &mdash; ahead of '+esc(order[0]);
+    if(k===order.length) return 'Seat '+(k+1)+' &mdash; after '+esc(order[order.length-1]);
+    return 'Seat '+(k+1)+' &mdash; between '+esc(order[k-1])+' and '+esc(order[k]);
+  }
+
+  function renderTableSeat(){
+    var order=G.players.filter(function(_,i){ return tbl.mode!=='returnSeat'||i!==tbl.pi; });
+    var who = tbl.mode==='returnSeat' ? G.players[tbl.pi] : tbl.name;
+    var h='<h2 class="serif" style="font-size:24px;text-align:center">Where&rsquo;s '+esc(who)+' sitting?</h2>'+
+      '<p class="hint" style="text-align:center">Seat 1 deals first; the deal passes down the table.</p>';
+    for(var k=0;k<=order.length;k++){
+      h+='<button class="btn btn-gold" data-tseat="'+k+'" style="margin-top:8px;font-size:14.5px">'+seatLabel(order,k)+'</button>';
+    }
+    h+='<button class="btn btn-quiet" id="tblCancel" style="margin-top:6px">Never mind</button>';
+    $('tableCard').innerHTML=h;
+  }
+
+  function renderTableStart(){
+    var t=totals();
+    var mn=Math.min.apply(null,t);
+    var avg=Math.round(t.reduce(function(a,b){ return a+b; },0)/t.length);
+    var h='<h2 class="serif" style="font-size:24px;text-align:center">Where does '+esc(tbl.name)+' start?</h2>'+
+      '<button class="btn btn-gold" data-tstart="0" style="margin-top:12px">Scratch &mdash; 0 points</button>'+
+      '<button class="btn btn-gold" data-tstart="'+mn+'" style="margin-top:8px">Bottom of the pack &mdash; '+mn+' points</button>'+
+      '<button class="btn btn-gold" data-tstart="'+avg+'" style="margin-top:8px">Mid-table &mdash; '+avg+' points</button>'+
+      '<button class="btn btn-quiet" id="tblCancel" style="margin-top:6px">Never mind</button>';
+    $('tableCard').innerHTML=h;
+  }
+
+  function tableJoinName(raw){
+    var n=(raw||'').trim();
+    if(!n) return;
+    var rg=findReg(n);
+    var canon=rg?rg.name:n;
+    if(G.players.some(function(p){ return p.toLowerCase()===canon.toLowerCase(); })){
+      var idx=-1;
+      G.players.forEach(function(p,i){ if(p.toLowerCase()===canon.toLowerCase()) idx=i; });
+      $('tblErr').innerHTML = awayNow(idx)
+        ? esc(canon)+' stormed off &mdash; use &ldquo;Back from the huff&rdquo; above.'
+        : esc(canon)+' is already at the table.';
+      return;
+    }
+    if(G.players.length>=MAX_PLAYERS){ $('tblErr').textContent='Ten players is the table limit.'; return; }
+    var maxCardsInGame=0;
+    G.rounds.forEach(function(r){ if(r.cards>maxCardsInGame) maxCardsInGame=r.cards; });
+    if(maxHandFor(G.players.length+1)<maxCardsInGame){
+      $('tblErr').textContent='Not enough cards in the deck for another player in this game.';
+      return;
+    }
+    tbl.name=canon;
+    tbl.mode='joinSeat';
+    renderTableSeat();
+  }
+
+  $('tableBtn').addEventListener('click',function(){
+    renderTablePick();
+    $('tableOverlay').classList.remove('hidden');
+  });
+  $('tableCard').addEventListener('click',function(e){
+    if(e.target.id==='tblCancel'){ $('tableOverlay').classList.add('hidden'); return; }
+    var ret=e.target.closest('[data-treturn]');
+    if(ret){
+      tbl.pi=parseInt(ret.getAttribute('data-treturn'),10);
+      tbl.mode='returnSeat';
+      renderTableSeat();
+      return;
+    }
+    var join=e.target.closest('[data-tjoin]');
+    if(join){ tableJoinName(SET.registry[parseInt(join.getAttribute('data-tjoin'),10)].name); return; }
+    if(e.target.id==='tblAddName'){ tableJoinName($('tblNewName').value); return; }
+    var seat=e.target.closest('[data-tseat]');
+    if(seat){
+      tbl.seat=parseInt(seat.getAttribute('data-tseat'),10);
+      if(tbl.mode==='returnSeat'){
+        var jr=joinRoundIdx();
+        var sp=G.away[tbl.pi];
+        sp[sp.length-1].to=jr;
+        moveSlot(tbl.pi,tbl.seat);
+        $('tableOverlay').classList.add('hidden');
+        renderGame(); saveGame();
+      }else{
+        renderTableStart();
+      }
+      return;
+    }
+    var st=e.target.closest('[data-tstart]');
+    if(st){
+      var pts=parseInt(st.getAttribute('data-tstart'),10)||0;
+      insertSlot(tbl.seat,tbl.name,joinRoundIdx(),pts);
+      ensureReg(tbl.name);
+      if(SET.roster.indexOf(tbl.name)===-1) SET.roster.push(tbl.name);
+      saveSettings();
+      $('tableOverlay').classList.add('hidden');
+      renderGame(); saveGame();
+    }
+  });
+  $('tableCard').addEventListener('keydown',function(e){
+    if(e.key==='Enter'&&e.target.id==='tblNewName'){ e.preventDefault(); tableJoinName(e.target.value); }
+  });
+
   /* ================= table flip ================= */
   var ARNIE=null;
   function playArnie(){
@@ -1698,7 +1926,7 @@
       '<h2 style="font-size:24px">Who&rsquo;s storming off?</h2>'+
       '<div class="w-pts">Their points stay on the board. They don&rsquo;t.</div>';
     G.players.forEach(function(p,i){
-      if(G.quitAt[i]===null)
+      if(!awayNow(i)&&(G.joinedAt[i]||0)<=G.idx)
         h+='<button class="btn btn-gold" data-fpick="'+i+'" style="margin-bottom:8px">'+esc(p)+'</button>';
     });
     h+='<button class="btn btn-quiet" id="flipCancel">Nobody. As you were.</button>';
@@ -1714,7 +1942,7 @@
   }
 
   function doFlip(pi){
-    G.quitAt[pi]=G.idx;
+    G.away[pi].push({from:G.idx,to:null});
     if(G.draft){ G.draft.bids[pi]=null; G.draft.tricks[pi]=null; G.draft.made[pi]=null; }
     saveGame();
     $('flipOverlay').classList.add('hidden');
@@ -1729,7 +1957,7 @@
     setTimeout(function(){ document.body.classList.remove('shake'); },600);
     setTimeout(function(){
       anim.classList.add('hidden');
-      var actives=G.quitAt.filter(function(q){ return q===null; }).length;
+      var actives=G.players.filter(function(_,i){ return !awayNow(i); }).length;
       if(actives<2 && G.phase!=='done'){
         G.phase='done'; G.draft=null;
         renderGame(); saveGame();
@@ -1794,7 +2022,12 @@
     var g=lsGet(K_GAME);
     if(g && g.rounds && g.phase!=='done'){
       G=g;
-      if(!G.quitAt) G.quitAt=G.players.map(function(){return null;});
+      /* migrate games saved before away-spells existed */
+      if(!G.away) G.away=(G.quitAt||G.players.map(function(){return null;})).map(function(q){
+        return (q===null||q===undefined)?[]:[{from:q,to:null}];
+      });
+      if(!G.joinedAt) G.joinedAt=G.players.map(function(){return 0;});
+      if(!G.adjust) G.adjust=G.players.map(function(){return 0;});
       var done=g.rounds.filter(function(r){return !!r.scores;}).length;
       $('resumeInfo').innerHTML='<b>'+g.players.map(esc).join(', ')+'</b><br>Round '+(g.idx+1)+' of '+g.rounds.length+' &middot; '+done+' scored'+
         (g.test?' &middot; <b style="color:var(--gold-deep)">test game</b>':'');
