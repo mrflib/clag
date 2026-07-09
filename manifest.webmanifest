@@ -2,7 +2,6 @@
   "name": "Clag",
   "short_name": "Clag",
   "description": "Scoreboard for the family game of Clag",
-  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

@@ -28,7 +28,7 @@ You get a Clag icon, it opens full-screen like an app, and it works offline.
 
 ## Family cloud sync
 
-Adjust the setup → **Family cloud sync**. One person taps **Create the family code**; everyone else pastes that code in once. From then on every finished game, every player account and every honour syncs to all phones automatically (after each game, on app open, and via **Sync now**). It works offline — games score fine with no signal and sync when you're back.
+Adjust the setup → **Family cloud sync**. One person taps **Create the family code**; everyone else scans the **QR code shown on the home screen** (which opens the app with an invitation to join, then walks them through installing it) or pastes the code in once. From then on every finished game, every player account and every honour syncs to all phones automatically (after each game, on app open, and via **Sync now**). It works offline — games score fine with no signal and sync when you're back.
 
 Behind the scenes this is a free Firebase Firestore project (`clag-mrflib`). The family code is a 24-character random secret that doubles as the storage key: the security rules only allow access to someone holding the exact code, nothing can be listed or browsed, and the Spark plan never bills — if the free quota were somehow exceeded it pauses until midnight rather than charging. Test-mode games never sync.
 
