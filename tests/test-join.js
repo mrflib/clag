@@ -197,7 +197,7 @@ const check = (n, ok, x) => { console.log((ok ? 'PASS' : 'FAIL') + '  ' + n + (x
   // honours board reads both formats without error
   await page.click('#winStats');
   const board = await page.$eval('#statsBody', el => el.innerText);
-  check('board renders with mixed-format history', /The table/i.test(board) && /Rachel/.test(board));
+  check('board renders with mixed-format history', /Standings/i.test(board) && /Rachel/.test(board));
   // old-format flip still tagged in past games
   check('old-format flip tagged in past games', await page.$eval('#statsBody', el =>
     el.innerHTML.includes('fliptag')));

@@ -30,8 +30,32 @@ const mock = require('./mock-firestore');
       .some(b => b.offsetParent !== null && !b.closest('#setupDetail'));
   }));
   check('record book teaser empty state', await page.$eval('#homeChamp', el => /Nothing in the book/i.test(el.innerText)));
-  check('family card offers setup', await page.$eval('#homeFam', el => /Set up family sync/i.test(el.innerText)));
+  check('group card offers setup', await page.$eval('#homeFam', el => /Set up group sync/i.test(el.innerText)));
   check('honours board button present', await page.evaluate(() => !!document.getElementById('statsBtn')));
+  check('no "family" anywhere on the home screen', await page.evaluate(() =>
+    !/family/i.test(document.getElementById('setup').innerText)));
+
+  // rules screen
+  await page.click('#rulesBtn');
+  const rulesText = await page.$eval('#rules', el => el.innerText);
+  check('rules screen opens', await page.evaluate(() => !document.getElementById('rules').classList.contains('hidden')));
+  check('rules cover scoring and the hook', /10 points/.test(rulesText) && /hooked/.test(rulesText) && /Becky/.test(rulesText));
+  await page.click('#rulesBack');
+  check('rules back returns home', await page.evaluate(() => !document.getElementById('setup').classList.contains('hidden')));
+
+  // info capsules in the middle rounds panel
+  await page.click('#adjustBtn');
+  await page.click('#midAdd .icap');
+  check('info capsule shows its note', await page.evaluate(() => {
+    const t = document.getElementById('tipNote');
+    return !!t && /trump/i.test(t.textContent);
+  }));
+  await page.click('#midAdd .icap');
+  check('tapping the capsule again closes it', await page.evaluate(() => !document.getElementById('tipNote')));
+  check('capsule did not add a round', await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('clagSettings') || '{}').middle === undefined ||
+    JSON.parse(localStorage.getItem('clagSettings')).middle.length === 5));
+  await page.click('#adjustBtn');
 
   // champion teaser with history
   await page.evaluate(() => {
@@ -107,7 +131,7 @@ const mock = require('./mock-firestore');
   // --- switching families: a rival QR while already joined shows the switch card
   const code2 = 'abcdefghjkmnpqrstuvwxy23';
   await B.goto(APP + '?join=' + code2, { waitUntil: 'load' });
-  check('rival QR shows the switch card', await B.$eval('#inviteArea', el => /different family/i.test(el.innerText)));
+  check('rival QR shows the switch card', await B.$eval('#inviteArea', el => /different group/i.test(el.innerText)));
   await B.click('#switchNo');
   check('stay-put dismisses the switch card', await B.$eval('#inviteArea', el => el.innerHTML === ''));
   check('stay-put keeps the old family', (await famCodeB()) === code);
@@ -137,7 +161,7 @@ const mock = require('./mock-firestore');
   await B.click('#adjustBtn');
   await B.type('#syncCodeIn', code);
   await B.evaluate(() => document.getElementById('syncJoin').click());
-  check('typed code while joined shows the switch card', await B.$eval('#inviteArea', el => /different family/i.test(el.innerText)));
+  check('typed code while joined shows the switch card', await B.$eval('#inviteArea', el => /different group/i.test(el.innerText)));
   await B.click('#switchNo');
 
   // leave from the home Family card (confirm dialog auto-accepted)

@@ -156,7 +156,7 @@ function check(name, ok, extra) {
   await page.click('#winStats');
   check('stats screen shown', await page.$eval('#stats', el => !el.classList.contains('hidden')));
   const statsText = await page.$eval('#statsBody', el => el.innerText);
-  check('standings rendered', /The table/i.test(statsText) && /Pete|Rachel/.test(statsText));
+  check('standings rendered', /Standings/i.test(statsText) && /Pete|Rachel/.test(statsText));
   check('career tiles rendered', /Played/.test(statsText) && /Win rate/.test(statsText));
   check('bidding panel rendered', /Bids landed/.test(statsText));
   check('past games rendered', /Past games/i.test(statsText));

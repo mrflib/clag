@@ -1,7 +1,7 @@
 {
   "name": "Clag",
   "short_name": "Clag",
-  "description": "Scoreboard for the family game of Clag",
+  "description": "Scoreboard for the card game Clag",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

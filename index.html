@@ -111,8 +111,15 @@
   .m-chip .mx{border:none;background:rgba(247,243,234,.18);color:var(--card);width:18px;height:18px;
     border-radius:50%;font-size:11px;line-height:1;cursor:pointer;flex:0 0 auto}
   .mid-add{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+  .mid-pair{display:flex;align-items:center;gap:5px}
   .mid-add button{border:1.5px dashed var(--gold-deep);background:transparent;color:var(--gold-deep);
     border-radius:9px;padding:7px 12px;font-family:'Inter Tight';font-size:13px;font-weight:600;cursor:pointer}
+  button.icap,.mid-add button.icap{display:inline-flex;align-items:center;justify-content:center;
+    width:18px;height:18px;padding:0;border-radius:50%;border:1.5px solid var(--gold-deep);
+    background:transparent;color:var(--gold-deep);font-family:'Fraunces',serif;font-style:italic;
+    font-weight:900;font-size:11px;line-height:1;cursor:pointer;vertical-align:middle;align-self:center;flex:0 0 auto}
+  .tipnote{background:var(--white);border:1px solid var(--card-edge);border-left:3px solid var(--gold-deep);
+    border-radius:10px;padding:9px 12px;font-size:13px;color:var(--muted);margin-top:10px;line-height:1.45}
   .tog-row{display:flex;justify-content:space-between;align-items:center;padding:10px 2px 2px;font-size:14px;font-weight:500}
   .tog{width:46px;height:26px;border-radius:99px;border:none;background:#D8D2C2;position:relative;cursor:pointer;transition:background .15s;flex:0 0 auto}
   .tog::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
@@ -225,7 +232,7 @@
   .qr-box svg{display:block;width:100%;height:auto}
   .invite-card{border:1.5px dashed var(--gold-deep)}
 
-  /* ---------- family sync ---------- */
+  /* ---------- group sync ---------- */
   .sync-code{font-family:ui-monospace,Menlo,monospace;letter-spacing:.05em;background:var(--white);
     border:1.5px dashed var(--gold-deep);border-radius:10px;padding:11px 12px;text-align:center;
     font-size:14.5px;font-weight:700;color:var(--ink);user-select:all;-webkit-user-select:all;margin-top:8px;word-break:break-all}
@@ -357,13 +364,19 @@
     </div>
 
     <div class="panel">
-      <div class="eyebrow">The record book</div>
+      <div class="eyebrow">Record book</div>
       <div id="homeChamp"></div>
-      <button class="btn btn-line" id="statsBtn" style="margin-top:12px">The honours board</button>
+      <button class="btn btn-line" id="statsBtn" style="margin-top:12px">Honours board</button>
     </div>
 
     <div class="panel">
-      <div class="eyebrow">The family</div>
+      <div class="eyebrow">How to play</div>
+      <p class="hint" style="margin-top:8px">Bid how many tricks you&rsquo;ll win, then win exactly that many. Make your bid and it&rsquo;s 10 points plus 2 for each trick bid. Anything else scores nought, however close you came.</p>
+      <button class="btn btn-line" id="rulesBtn" style="margin-top:12px">Full rules</button>
+    </div>
+
+    <div class="panel">
+      <div class="eyebrow">Clag Group</div>
       <div id="homeFam"></div>
     </div>
 
@@ -379,7 +392,7 @@
           <button id="addNameBtn" aria-label="Add player">+</button>
         </div>
         <div id="restoreArea"></div>
-        <p class="hint">&times; on a name only hides it from this quick list &mdash; every player&rsquo;s record is kept for good and they can be brought back any time.</p>
+        <p class="hint">&times; on a name only hides it from this quick list. Every player&rsquo;s record is kept for good and they can be brought back any time.</p>
       </div>
 
       <div class="panel">
@@ -391,11 +404,11 @@
       <div class="panel">
         <div class="eyebrow">Middle rounds</div>
         <div class="mid-seq" id="midSeq"></div>
-        <div class="mid-add" id="midAdd">
-          <button data-t="notrumps">+ No Trumps</button>
-          <button data-t="blind">+ Blind</button>
-          <button data-t="misere">+ Mis&egrave;re</button>
-          <button data-t="becky">+ Becky</button>
+        <div class="mid-add" id="midAdd" data-tiprow>
+          <span class="mid-pair"><button data-t="notrumps">+ No Trumps</button><button class="icap" data-tip="No trump suit for the round. The highest card of the suit led wins each trick, so hang on to your aces." aria-label="About No Trumps">i</button></span>
+          <span class="mid-pair"><button data-t="blind">+ Blind</button><button class="icap" data-tip="Bid before you look at your cards. Pure guesswork, dressed up as judgement." aria-label="About Blind">i</button></span>
+          <span class="mid-pair"><button data-t="misere">+ Mis&egrave;re</button><button class="icap" data-tip="No bidding: the aim is to win nothing. A clean sheet scores 10 points; a single trick scores nought." aria-label="About Mis&egrave;re">i</button></span>
+          <span class="mid-pair"><button data-t="becky">+ Becky</button><button class="icap" data-tip="Everyone plays their hand face down, in the order the cards happen to land. Skill does not come into it." aria-label="About Becky">i</button></span>
         </div>
         <p class="hint">All played at full cards, in this order, between the way up and the way down. Drag to rearrange, &times; to drop one.</p>
         <div class="tog-row"><span>Blind is played with trumps</span><button class="tog" id="togBlind"></button></div>
@@ -419,12 +432,12 @@
       <div class="panel">
         <div class="eyebrow">Extras</div>
         <div class="tog-row"><span>Ace of Spades button</span><button class="tog" id="togSound"></button></div>
-        <div class="tog-row"><span>Test mode &mdash; nothing goes in the book</span><button class="tog" id="togTest"></button></div>
+        <div class="tog-row"><span>Test mode: nothing goes in the book</span><button class="tog" id="togTest"></button></div>
         <p class="hint">Test games are marked on screen, skip the record books entirely, and get auto-fill buttons for faking rounds quickly.</p>
       </div>
 
       <div class="panel" id="syncPanel">
-        <div class="eyebrow">Family cloud sync</div>
+        <div class="eyebrow">Group cloud sync</div>
         <div id="syncBody"></div>
       </div>
 
@@ -466,15 +479,69 @@
   <div id="stats" class="hidden">
     <div class="title-block">
       <h1>Clag <span class="suit">&#9827;</span></h1>
-      <p>The honours board</p>
+      <p>Honours board</p>
     </div>
     <div class="seg">
-      <button id="segTable" class="sel">The table</button>
+      <button id="segTable" class="sel">Standings</button>
       <button id="segTrophy">Trophy cabinet</button>
     </div>
     <div id="statsBody"></div>
     <button class="btn btn-ghost" id="statsBack" style="margin-bottom:10px">Back</button>
     <button class="btn btn-quiet hidden" id="histClear" style="color:rgba(247,243,234,.55)">Clear the record books</button>
+  </div>
+
+  <!-- ============ RULES ============ -->
+  <div id="rules" class="hidden">
+    <div class="title-block">
+      <h1>Clag <span class="suit">&#9827;</span></h1>
+      <p>How to play</p>
+    </div>
+
+    <div class="panel">
+      <div class="eyebrow">Game in brief</div>
+      <p class="hint" style="margin-top:8px">A trick-taking game for 2 to 10 players with one deck. Bid how many tricks you&rsquo;ll win, then win exactly that many. Make your bid and it&rsquo;s 10 points plus 2 for each trick bid. Anything else scores nought, however close you came. Highest total at full time wins.</p>
+    </div>
+
+    <div class="panel">
+      <div class="eyebrow">Shape of the game</div>
+      <p class="hint" style="margin-top:8px">Everyone gets one card in the first hand, two in the second, and so on up to the biggest hand. The special rounds are played in the middle at full cards, then the hands come back down to one. After each deal a card is turned up to set trumps, and the deal passes round the table.</p>
+    </div>
+
+    <div class="panel">
+      <div class="eyebrow">Bidding</div>
+      <p class="hint" style="margin-top:8px">Starting left of the dealer, each player bids the number of tricks they mean to win. Nought is a perfectly good bid. The dealer bids last and is hooked: they can&rsquo;t bid the number that would make the bids add up to the tricks on the table, so somebody is always wrong.</p>
+    </div>
+
+    <div class="panel">
+      <div class="eyebrow">Playing a hand</div>
+      <p class="hint" style="margin-top:8px">The player left of the dealer leads the first trick. Follow suit if you can; if you can&rsquo;t, play anything, including a trump. The highest trump wins the trick, or the highest card of the suit led if nobody trumped. The winner of a trick leads the next.</p>
+    </div>
+
+    <div class="panel">
+      <div class="eyebrow">Scoring</div>
+      <p class="hint" style="margin-top:8px">Make your bid exactly and score 10 points, plus 2 for every trick bid. A made bid of nought is worth 10. Miss your bid in either direction, too few tricks or too many, and score nothing at all. That is the whole game.</p>
+    </div>
+
+    <div class="panel">
+      <div class="eyebrow">Special rounds</div>
+      <p class="hint" style="margin-top:8px"><b>No Trumps.</b> No trump suit for the round. The highest card of the suit led wins each trick, so hang on to your aces.</p>
+      <p class="hint"><b>Blind.</b> Bid before you look at your cards. Pure guesswork, dressed up as judgement.</p>
+      <p class="hint"><b>Mis&egrave;re.</b> No bidding: the aim is to win nothing. A clean sheet scores 10 points; a single trick scores nought.</p>
+      <p class="hint"><b>Becky.</b> Everyone plays their hand face down, in the order the cards happen to land. Skill does not come into it.</p>
+      <p class="hint">All the special rounds are played at full cards, in whatever order the group has picked.</p>
+    </div>
+
+    <div class="panel">
+      <div class="eyebrow">Options, briefly</div>
+      <p class="hint" style="margin-top:8px"><b>Cards in the biggest hand.</b> How high the hands climb before coming back down. Fewer players allow bigger hands, since one deck has to stretch round the table with a card spare for trumps.</p>
+      <p class="hint"><b>Middle rounds.</b> Which special rounds are played and in what order. Add, drop and rearrange them freely; the same round can appear more than once. Blind and Mis&egrave;re can each be played with or without trumps.</p>
+      <p class="hint"><b>Scoring input.</b> Made it? is one tap per player and quickest. Count every trick logs exact tricks won and feeds richer stats.</p>
+      <p class="hint"><b>Clag Group.</b> One shared record book across every phone: games, players and honours. Set it up once and invite the rest by QR code.</p>
+      <p class="hint"><b>Test mode.</b> Play without anything going in the record book, with auto-fill buttons for faking rounds.</p>
+      <p class="hint"><b>Ace of Spades button.</b> Adds a button during play that makes a noise. That is the whole feature.</p>
+    </div>
+
+    <button class="btn btn-ghost" id="rulesBack" style="margin-bottom:10px">Back</button>
   </div>
 
   <!-- ============ WINNER ============ -->
@@ -728,7 +795,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         ra+='<button class="r-chip ghost" data-restore="'+gi+'">'+esc(rg.name)+' &#8617;</button>';
     });
     $('restoreArea').innerHTML = ra
-      ? '<p class="hint" style="margin-top:12px">Not on the quick list (records kept) &mdash; tap to bring back:</p><div class="roster">'+ra+'</div>'
+      ? '<p class="hint" style="margin-top:12px">Not on the quick list (records kept). Tap to bring back:</p><div class="roster">'+ra+'</div>'
       : '';
 
     /* cards */
@@ -765,10 +832,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var inv='';
     if(PENDING_JOIN && SET.famCode){
       inv='<div class="panel invite-card">'+
-        '<div class="eyebrow">A different family</div>'+
-        '<p class="qs-line" style="margin:8px 0 2px"><b>Switch to another family?</b></p>'+
-        '<p class="hint" style="margin:0 0 6px">This phone is already in a family. Switching leaves that one behind &mdash; its record book stays safe in the cloud, and rejoining later brings it all back.</p>'+
-        '<p class="hint" style="margin:0 0 14px">Bring the record book and every game on this phone goes into the new family&rsquo;s book. The clean slate keeps the names but starts the book afresh.</p>'+
+        '<div class="eyebrow">A different group</div>'+
+        '<p class="qs-line" style="margin:8px 0 2px"><b>Switch to another group?</b></p>'+
+        '<p class="hint" style="margin:0 0 6px">This phone is already in a group. Switching leaves that one behind, though its record book stays safe in the cloud and rejoining later brings it all back.</p>'+
+        '<p class="hint" style="margin:0 0 14px">Bring the record book and every game on this phone goes into the new group&rsquo;s book. The clean slate keeps the names but starts the book afresh.</p>'+
         '<button class="btn btn-gold" id="switchBring" style="margin-bottom:8px">Switch and bring the record book</button>'+
         '<button class="btn btn-line" id="switchClean" style="margin-bottom:8px">Switch with a clean slate</button>'+
         '<button class="btn btn-line" id="switchNo">Stay where we are</button>'+
@@ -776,9 +843,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }else if(PENDING_JOIN){
       inv='<div class="panel invite-card">'+
         '<div class="eyebrow">You&rsquo;re invited</div>'+
-        '<p class="qs-line" style="margin:8px 0 2px"><b>Join the family record book?</b></p>'+
-        '<p class="hint" style="margin:0 0 14px">Games, players and honours, shared with every phone in the family.</p>'+
-        '<button class="btn btn-gold" id="joinYes" style="margin-bottom:8px">Join the family</button>'+
+        '<p class="qs-line" style="margin:8px 0 2px"><b>Join the group record book?</b></p>'+
+        '<p class="hint" style="margin:0 0 14px">Games, players and honours, shared with every phone in the group.</p>'+
+        '<button class="btn btn-gold" id="joinYes" style="margin-bottom:8px">Join the group</button>'+
         '<button class="btn btn-line" id="joinNo">Not now</button>'+
         installHtml()+'</div>';
     }
@@ -798,7 +865,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     $('homeChamp').innerHTML=hc;
 
-    /* family card */
+    /* group card */
     var hf;
     if(SET.famCode){
       hf='<div class="qr-box"><div id="qrHome"></div></div>'+
@@ -806,12 +873,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
          '<div class="sync-code">'+esc(SET.famCode)+'</div>'+
          '<p class="hint" id="syncStatusHome" style="text-align:center">'+lastSyncLine()+'</p>'+
          '<button class="btn btn-line" id="homeSyncBtn" style="margin-top:4px">Sync now</button>'+
-         '<button class="btn btn-line" id="homeLeave" style="margin-top:8px">Take this phone out of the family</button>'+
+         '<button class="btn btn-line" id="homeLeave" style="margin-top:8px">Take this phone out of the group</button>'+
          installHtml();
     }else{
       hf='<p class="hint" style="margin-top:8px">One shared record book across every phone. Set it up once, then invite the rest by QR code.</p>'+
-         '<button class="btn btn-gold" id="homeFamSetup" style="margin-top:12px">Set up family sync</button>'+
-         '<div class="add-row"><input type="text" id="homeCodeIn" placeholder="Or type the family code" autocomplete="off"><button id="homeJoin" aria-label="Join">&#10003;</button></div>'+
+         '<button class="btn btn-gold" id="homeFamSetup" style="margin-top:12px">Set up group sync</button>'+
+         '<div class="add-row"><input type="text" id="homeCodeIn" placeholder="Or type the group code" autocomplete="off"><button id="homeJoin" aria-label="Join">&#10003;</button></div>'+
          installHtml();
     }
     $('homeFam').innerHTML=hf;
@@ -824,21 +891,21 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       }catch(e){}
     }
 
-    /* family sync */
+    /* group sync */
     var sy;
     if(!SET.famCode){
-      sy='<p class="hint" style="margin-top:8px">One shared record book across every phone &mdash; games, players and honours. One person creates the code; everyone else enters it once.</p>'+
-         '<button class="btn btn-gold" id="syncCreate" style="margin-top:12px">Create the family code</button>'+
-         '<div class="add-row"><input type="text" id="syncCodeIn" placeholder="Or paste the family code" autocomplete="off"><button id="syncJoin" aria-label="Join">&#10003;</button></div>';
+      sy='<p class="hint" style="margin-top:8px">One shared record book across every phone: games, players and honours. One person creates the code; everyone else enters it once.</p>'+
+         '<button class="btn btn-gold" id="syncCreate" style="margin-top:12px">Create the group code</button>'+
+         '<div class="add-row"><input type="text" id="syncCodeIn" placeholder="Or paste the group code" autocomplete="off"><button id="syncJoin" aria-label="Join">&#10003;</button></div>';
     }else{
-      sy='<p class="hint" style="margin-top:8px">This phone is in the family. The code:</p>'+
+      sy='<p class="hint" style="margin-top:8px">This phone is in the group. The code:</p>'+
          '<div class="sync-code">'+esc(SET.famCode)+'</div>'+
-         '<p class="hint">Anyone who enters this code on their phone shares the record book &mdash; so keep it in the family.</p>'+
+         '<p class="hint">Anyone who enters this code on their phone shares the record book, so keep it to the group.</p>'+
          '<button class="btn btn-gold" id="syncNowBtn" style="margin-top:12px;margin-bottom:8px">Sync now</button>'+
          '<p class="hint" id="syncStatus" style="text-align:center;margin-top:0">'+lastSyncLine()+'</p>'+
-         '<button class="btn btn-quiet" id="syncLeave">Take this phone out of the family</button>'+
-         '<p class="hint" style="margin-top:14px;margin-bottom:0">Moving to a different family? Type its code &mdash; you&rsquo;ll get a choice about what happens to the record book.</p>'+
-         '<div class="add-row"><input type="text" id="syncCodeIn" placeholder="The other family&rsquo;s code" autocomplete="off"><button id="syncJoin" aria-label="Switch">&#10003;</button></div>';
+         '<button class="btn btn-quiet" id="syncLeave">Take this phone out of the group</button>'+
+         '<p class="hint" style="margin-top:14px;margin-bottom:0">Moving to a different group? Type its code and you&rsquo;ll get a choice about what happens to the record book.</p>'+
+         '<div class="add-row"><input type="text" id="syncCodeIn" placeholder="The other group&rsquo;s code" autocomplete="off"><button id="syncJoin" aria-label="Switch">&#10003;</button></div>';
     }
     $('syncBody').innerHTML=sy;
   }
@@ -861,22 +928,22 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return '';
   }
 
-  /* family membership — shared by the home card, the settings panel and the invite/switch cards */
+  /* group membership — shared by the home card, the settings panel and the invite/switch cards */
   function joinFamily(code){
     SET.famCode=code; SET.lastSync='';
     saveSettings(); renderSetup(); syncNow();
   }
   function leaveFamily(){
-    if(confirm('Take this phone out of the family sync? The record book stays on this phone and in the cloud.')){
+    if(confirm('Take this phone out of the group sync? The record book stays on this phone and in the cloud.')){
       SET.famCode=''; saveSettings(); renderSetup();
     }
   }
   function requestJoin(code){
     code=(code||'').trim().toLowerCase();
-    if(code.length<20){ $('setupErr').innerHTML='That doesn&rsquo;t look like a family code &mdash; it should be 24 characters.'; return; }
-    if(code===SET.famCode){ $('setupErr').textContent='This phone is already in that family.'; return; }
+    if(code.length<20){ $('setupErr').innerHTML='That doesn&rsquo;t look like a group code. It should be 24 characters.'; return; }
+    if(code===SET.famCode){ $('setupErr').textContent='This phone is already in that group.'; return; }
     if(!SET.famCode){ joinFamily(code); return; }
-    /* already in a family: ask before switching — syncNow uploads the whole book to whatever code is set */
+    /* already in a group: ask before switching — syncNow uploads the whole book to whatever code is set */
     PENDING_JOIN=code;
     renderSetup();
     var a=$('inviteArea');
@@ -1048,7 +1115,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   /* ================= screens ================= */
   function showScreen(name){
-    ['resume','setup','game','stats'].forEach(function(s){ $(s).classList.toggle('hidden',s!==name); });
+    ['resume','setup','game','stats','rules'].forEach(function(s){ $(s).classList.toggle('hidden',s!==name); });
     $('aceBtn').classList.toggle('hidden', !(name==='game' && G && G.sound && G.phase!=='done'));
     $('winOverlay').classList.add('hidden');
     if(name==='setup') renderSetup();
@@ -1228,7 +1295,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       });
 
       var note='';
-      if(forbidden!==null) note='<span class="warn">'+esc(G.players[dealer])+' is hooked off '+forbidden+' &mdash; the bids can&rsquo;t add up to '+r.cards+'.</span>';
+      if(forbidden!==null) note='<span class="warn">'+esc(G.players[dealer])+' is hooked off '+forbidden+'. The bids can&rsquo;t add up to '+r.cards+'.</span>';
       h+='<div class="bid-note">'+note+'</div>';
       h+='<button class="btn btn-gold" id="lockBtn" '+(allSet?'':'disabled')+'>Lock bids &amp; play the hand</button>';
 
@@ -1267,7 +1334,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           h+='<div class="p-row"><div class="p-top"><span class="p-name">'+esc(G.players[pi])+'</span>'+pill+'</div>'+
              chipRow('trick',pi,r.cards,G.draft.tricks[pi],{misStyle:isMis,target:target})+'</div>';
         });
-        var tnote = (allT&&trSum!==r.cards)?'<span class="warn">Tricks must total '+r.cards+' &mdash; currently '+trSum+'.</span>':'';
+        var tnote = (allT&&trSum!==r.cards)?'<span class="warn">Tricks must total '+r.cards+', currently '+trSum+'.</span>':'';
         h+='<div class="bid-note">'+tnote+'</div>';
         h+='<button class="btn btn-gold" id="scoreBtn" '+(ok?'':'disabled')+'>Score the round</button>';
       }
@@ -1426,13 +1493,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       });
     }
     $('winHonours').innerHTML=hb;
-    $('winBook').innerHTML = G.test ? 'Test game &mdash; nothing goes in the book.' : 'That&rsquo;s gone in the book.';
+    $('winBook').innerHTML = G.test ? 'Test game. Nothing goes in the book.' : 'That&rsquo;s gone in the book.';
     $('winOverlay').classList.remove('hidden');
     $('aceBtn').classList.add('hidden');
   }
 
-  /* ================= family cloud sync =================
-     One shared record book per family, stored in Firestore under a long
+  /* ================= group cloud sync =================
+     One shared record book per group ("family" in the storage paths and
+     variable names for historical reasons), stored in Firestore under a long
      random code that acts as the key. Talks straight to the REST API so
      the app stays a single static page; every game is one document with
      the record as a JSON string, plus one document for the player registry. */
@@ -1485,7 +1553,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function syncNow(silent){
     if(!SET.famCode||SYNCING) return Promise.resolve();
-    if(!navigator.onLine){ if(!silent) setSyncStatus('No signal &mdash; it&rsquo;ll sync when you&rsquo;re back online.'); return Promise.resolve(); }
+    if(!navigator.onLine){ if(!silent) setSyncStatus('No signal. It&rsquo;ll sync when you&rsquo;re back online.'); return Promise.resolve(); }
     SYNCING=true;
     setSyncStatus('Syncing&hellip;');
     var code=SET.famCode;
@@ -1869,7 +1937,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var s=stats[statsSel];
 
     /* the table */
-    var h='<div class="panel"><div class="eyebrow">The table &middot; '+hist.length+' game'+(hist.length>1?'s':'')+'</div>'+
+    var h='<div class="panel"><div class="eyebrow">Standings &middot; '+hist.length+' game'+(hist.length>1?'s':'')+'</div>'+
       '<div style="margin-top:6px">';
     statsNames.forEach(function(n,i){
       var x=stats[n];
@@ -1929,7 +1997,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       });
       h+='</div>';
     }else{
-      h+='<p class="hint" style="margin-top:8px">Nothing yet. Give it time &mdash; glory or shame comes to everyone eventually.</p>';
+      h+='<p class="hint" style="margin-top:8px">Nothing yet. Give it time. Glory or shame comes to everyone eventually.</p>';
     }
     h+='</div>';
 
@@ -1966,6 +2034,23 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   $('segTable').addEventListener('click',function(){ statsTab='table'; renderStats(); });
   $('segTrophy').addEventListener('click',function(){ statsTab='trophy'; renderStats(); });
   $('statsBtn').addEventListener('click',function(){ statsFrom='setup'; statsSel=null; showScreen('stats'); });
+  $('rulesBtn').addEventListener('click',function(){ showScreen('rules'); });
+  $('rulesBack').addEventListener('click',function(){ showScreen('setup'); });
+
+  /* info capsules: tap an i to show its note just below, tap again (or anywhere) to close */
+  var TIP_FOR=null;
+  document.addEventListener('click',function(e){
+    var b=e.target.closest('.icap');
+    var t=document.getElementById('tipNote');
+    if(t) t.parentNode.removeChild(t);
+    if(!b || TIP_FOR===b){ TIP_FOR=null; return; }
+    TIP_FOR=b;
+    var d=document.createElement('div');
+    d.id='tipNote'; d.className='tipnote';
+    d.textContent=b.getAttribute('data-tip');
+    var row=b.closest('[data-tiprow]')||b.parentNode;
+    row.parentNode.insertBefore(d,row.nextSibling);
+  });
   $('winStats').addEventListener('click',function(){ statsFrom='win'; statsSel=null; showScreen('stats'); });
   $('statsBack').addEventListener('click',function(){
     if(statsFrom==='win'&&G&&G.phase==='done'){ showScreen('game'); showWinner(); }
@@ -2025,7 +2110,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   var tbl={mode:null,name:null,pi:null};
 
   function tableBlocked(){
-    if(joinRoundIdx()>=G.rounds.length) return 'The game&rsquo;s all but done &mdash; no room this hand.';
+    if(joinRoundIdx()>=G.rounds.length) return 'The game&rsquo;s all but done. No room this hand.';
     return null;
   }
 
@@ -2063,9 +2148,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function seatLabel(order,k){
-    if(k===0) return 'Seat 1 &mdash; ahead of '+esc(order[0]);
-    if(k===order.length) return 'Seat '+(k+1)+' &mdash; after '+esc(order[order.length-1]);
-    return 'Seat '+(k+1)+' &mdash; between '+esc(order[k-1])+' and '+esc(order[k]);
+    if(k===0) return 'Seat 1 &middot; ahead of '+esc(order[0]);
+    if(k===order.length) return 'Seat '+(k+1)+' &middot; after '+esc(order[order.length-1]);
+    return 'Seat '+(k+1)+' &middot; between '+esc(order[k-1])+' and '+esc(order[k]);
   }
 
   function renderTableSeat(){
@@ -2085,9 +2170,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var mn=Math.min.apply(null,t);
     var avg=Math.round(t.reduce(function(a,b){ return a+b; },0)/t.length);
     var h='<h2 class="serif" style="font-size:24px;text-align:center">Where does '+esc(tbl.name)+' start?</h2>'+
-      '<button class="btn btn-gold" data-tstart="0" style="margin-top:12px">Scratch &mdash; 0 points</button>'+
-      '<button class="btn btn-gold" data-tstart="'+mn+'" style="margin-top:8px">Bottom of the pack &mdash; '+mn+' points</button>'+
-      '<button class="btn btn-gold" data-tstart="'+avg+'" style="margin-top:8px">Mid-table &mdash; '+avg+' points</button>'+
+      '<button class="btn btn-gold" data-tstart="0" style="margin-top:12px">Scratch &middot; 0 points</button>'+
+      '<button class="btn btn-gold" data-tstart="'+mn+'" style="margin-top:8px">Bottom of the pack &middot; '+mn+' points</button>'+
+      '<button class="btn btn-gold" data-tstart="'+avg+'" style="margin-top:8px">Mid-table &middot; '+avg+' points</button>'+
       '<button class="btn btn-quiet" id="tblCancel" style="margin-top:6px">Never mind</button>';
     $('tableCard').innerHTML=h;
   }
@@ -2101,7 +2186,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       var idx=-1;
       G.players.forEach(function(p,i){ if(p.toLowerCase()===canon.toLowerCase()) idx=i; });
       $('tblErr').innerHTML = awayNow(idx)
-        ? esc(canon)+' stormed off &mdash; use &ldquo;Back from the huff&rdquo; above.'
+        ? esc(canon)+' stormed off. Use &ldquo;Back from the huff&rdquo; above.'
         : esc(canon)+' is already at the table.';
       return;
     }
@@ -2257,8 +2342,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var s=lsGet(K_SET);
     SET=clone(DEF_SETTINGS);
     if(s){ Object.keys(SET).forEach(function(k){ if(s[k]!==undefined) SET[k]=s[k]; }); }
-    /* an invite link carries the family code; installed apps may relaunch with it forever,
-       so ignore the phone's own code — a different family's code offers the switch card */
+    /* an invite link carries the group code; installed apps may relaunch with it forever,
+       so ignore the phone's own code — a different group's code offers the switch card */
     try{
       var jp=new URLSearchParams(location.search).get('join');
       if(jp){
