@@ -3,6 +3,7 @@ let failures = 0;
 const check = (n, ok, x) => { console.log((ok ? 'PASS' : 'FAIL') + '  ' + n + (x ? '  [' + x + ']' : '')); if (!ok) failures++; };
 
 const mock = require('./mock-firestore');
+const fs = require('fs');
 
 (async () => {
   const { server: mockSrv, store: mockStore } = await mock.start(8792);
@@ -55,6 +56,27 @@ const mock = require('./mock-firestore');
   check('capsule did not add a round', await page.evaluate(() =>
     JSON.parse(localStorage.getItem('clagSettings') || '{}').middle === undefined ||
     JSON.parse(localStorage.getItem('clagSettings')).middle.length === 5));
+  await page.click('#adjustBtn');
+
+  // app version stays in step with the service worker cache name
+  const appV = fs.readFileSync(__dirname + '/../index.html', 'utf8').match(/APP_VERSION='([^']+)'/)[1];
+  const swV = fs.readFileSync(__dirname + '/../sw.js', 'utf8').match(/CACHE = 'clag-([^']+)'/)[1];
+  check('APP_VERSION matches sw.js CACHE', appV === swV, appV + ' vs ' + swV);
+
+  // update checker against the local server (same sw.js = already current)
+  await page.click('#adjustBtn');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  check('app panel shows the version', await page.$eval('#appBody', el => /Version v\d+/.test(el.innerText)));
+  await page.click('#updCheck');
+  let updText = '';
+  for (let i = 0; i < 20 && !/latest version/i.test(updText); i++) {
+    await new Promise(r => setTimeout(r, 400));
+    updText = await page.evaluate(() => {
+      const h = document.getElementById('updHint');
+      return h ? h.textContent : '';
+    });
+  }
+  check('update check reports up to date', /latest version/i.test(updText), updText.slice(0, 60));
   await page.click('#adjustBtn');
 
   // champion teaser with history

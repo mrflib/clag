@@ -349,6 +349,7 @@
     </div>
 
     <div id="inviteArea"></div>
+    <div id="updArea"></div>
 
     <div class="panel round-card home-card">
       <div class="corner tl">&#9827;</div>
@@ -439,6 +440,11 @@
       <div class="panel" id="syncPanel">
         <div class="eyebrow">Group cloud sync</div>
         <div id="syncBody"></div>
+      </div>
+
+      <div class="panel">
+        <div class="eyebrow">App</div>
+        <div id="appBody"></div>
       </div>
 
     </div>
@@ -600,6 +606,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     famCode:'',   /* family cloud sync code; empty = this phone not joined */
     lastSync:''
   };
+  var APP_VERSION='v14'; /* keep in step with CACHE in sw.js — a test enforces it */
   var K_SET='clagSettings', K_GAME='clagGame', K_HIST='clagHistory';
   var MIN_PLAYERS=2, MAX_PLAYERS=10;
   var ACE = null;
@@ -851,6 +858,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     $('inviteArea').innerHTML=inv;
 
+    /* update-ready notice (a new version has been fetched; a restart finishes the job) */
+    $('updArea').innerHTML = UPDATE_READY
+      ? '<div class="panel" style="text-align:center"><p class="hint" style="margin:2px 0 10px">A new version of Clag is ready.</p>'+
+        '<button class="btn btn-gold" id="updRestart">Restart to update</button></div>'
+      : '';
+
     /* record book teaser */
     var hist=getHist(), hc;
     if(hist.length){
@@ -908,10 +921,52 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
          '<div class="add-row"><input type="text" id="syncCodeIn" placeholder="The other group&rsquo;s code" autocomplete="off"><button id="syncJoin" aria-label="Switch">&#10003;</button></div>';
     }
     $('syncBody').innerHTML=sy;
+
+    /* app version & updates */
+    $('appBody').innerHTML = UPDATE_READY
+      ? '<p class="hint" style="margin-top:8px">Version '+APP_VERSION+'. A newer one is ready.</p>'+
+        '<button class="btn btn-gold" id="updRestart2" style="margin-top:8px">Restart to update</button>'
+      : '<p class="hint" style="margin-top:8px">Version '+APP_VERSION+'. Updates install themselves when the app opens with signal; a restart finishes the job.</p>'+
+        '<button class="btn btn-line" id="updCheck" style="margin-top:8px">Check for updates</button>'+
+        '<p class="hint" id="updHint" style="text-align:center;margin-bottom:0"></p>';
   }
 
   /* ================= install & invite ================= */
-  var INSTALL_EVT=null, PENDING_JOIN=null;
+  var INSTALL_EVT=null, PENDING_JOIN=null, SW_REG=null, UPDATE_READY=false;
+
+  /* ---- updates: the service worker fetches new versions on its own; these
+     surface "ready, restart" and let the impatient check on demand ---- */
+  function updReady(){
+    if(UPDATE_READY) return;
+    UPDATE_READY=true;
+    if(SET && !$('setup').classList.contains('hidden')) renderSetup();
+  }
+  function watchSW(reg){
+    SW_REG=reg;
+    /* a worker already waiting/installing while an old one controls = update in flight */
+    if(reg.waiting && navigator.serviceWorker.controller) updReady();
+    reg.addEventListener('updatefound',function(){
+      var w=reg.installing;
+      if(!w) return;
+      w.addEventListener('statechange',function(){
+        /* 'installed' with a controller means a NEW version (first-ever install has no controller) */
+        if(w.state==='installed' && navigator.serviceWorker.controller) updReady();
+      });
+    });
+  }
+  function checkForUpdates(){
+    function say(m){ var h=$('updHint'); if(h) h.innerHTML=m; }
+    if(!('serviceWorker' in navigator)||!SW_REG){ say('Updates arrive on their own when the app runs from the website.'); return; }
+    if(!navigator.onLine){ say('No signal. Try again when you&rsquo;re back online.'); return; }
+    say('Checking&hellip;');
+    SW_REG.update().then(function(){
+      setTimeout(function(){
+        if(!UPDATE_READY && !SW_REG.installing && !SW_REG.waiting)
+          say('You&rsquo;re on the latest version ('+APP_VERSION+').');
+        /* otherwise the statechange listener flips the panel to "Restart to update" */
+      },1200);
+    }).catch(function(){ say('Couldn&rsquo;t reach the server. It&rsquo;ll try again later.'); });
+  }
   window.addEventListener('beforeinstallprompt',function(e){
     e.preventDefault();
     INSTALL_EVT=e;
@@ -977,6 +1032,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if(e.target.id==='joinNo'||e.target.id==='switchNo'){ PENDING_JOIN=null; renderSetup(); return; }
     if(e.target.id==='switchBring'&&PENDING_JOIN){ switchFamily(PENDING_JOIN,false); return; }
     if(e.target.id==='switchClean'&&PENDING_JOIN){ switchFamily(PENDING_JOIN,true); return; }
+    if(e.target.id==='updRestart'||e.target.id==='updRestart2'){ location.reload(); return; }
+    if(e.target.id==='updCheck'){ checkForUpdates(); return; }
     if(e.target.id==='homeSyncBtn'){ syncNow(); return; }
     if(e.target.id==='homeLeave'){ leaveFamily(); return; }
     if(e.target.id==='homeJoin'){ requestJoin($('homeCodeIn').value); return; }
@@ -2384,7 +2441,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       showScreen('setup');
     }
     if('serviceWorker' in navigator && isHosted()){
-      navigator.serviceWorker.register('sw.js').catch(function(){});
+      navigator.serviceWorker.register('sw.js').then(watchSW).catch(function(){});
     }
     syncNow(true);
   }
