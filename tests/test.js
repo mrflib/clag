@@ -217,6 +217,31 @@ function check(name, ok, extra) {
   check('Dan gets Wooden Spoonist', /Wooden Spoonist/.test(danText));
   check('Rachel/Dan form dots render', await page.$$eval('#statsBody .fdot', d => d.length > 0));
 
+  // --- half game: up to the biggest hand and the specials, then full time
+  await page.evaluate(() => {
+    localStorage.setItem('clagSettings', JSON.stringify({
+      players: ['Pete', 'Rachel'], roster: ['Pete', 'Rachel'], scoringMode: 'made',
+      maxCards: 3, middle: ['misere'], halfGame: true, blindTrumps: true, misereTrumps: false, sound: false
+    }));
+    localStorage.removeItem('clagGame');
+    localStorage.removeItem('clagHistory');
+  });
+  await page.reload({ waitUntil: 'load' });
+  check('half game named on home summary', await page.$eval('#qsRules', el => /half game/i.test(el.innerText)));
+  await page.click('#adjustBtn');
+  check('half game option selected', await page.evaluate(() =>
+    document.querySelector('.opt[data-len="half"]').classList.contains('sel')));
+  check('ver cards count half-game rounds', await page.evaluate(() =>
+    /^4 rounds$/.test(document.querySelector('.ver-card[data-c="3"] .sub').textContent)));
+  await page.click('#startBtn');
+  const halfRounds = await page.$$eval('#track .tick', t => t.length);
+  check('half game round count = 4 (3 up + misere)', halfRounds === 4, halfRounds);
+  for (let i = 0; i < halfRounds; i++) await playRound();
+  await page.waitForSelector('#winOverlay:not(.hidden)', { timeout: 3000 });
+  const lastHalf = await page.evaluate(() => JSON.parse(localStorage.getItem('clagHistory'))[0]);
+  check('half game ends at the specials', lastHalf.rounds.length === 4 &&
+    lastHalf.rounds[3].cards === 3, lastHalf.rounds.map(r => r.cards).join(','));
+
   const realErrors = errors.filter(e => !/manifest|CORS|Failed to load resource/.test(e));
   check('no page errors', realErrors.length === 0, realErrors.slice(0, 3).join(' | '));
 

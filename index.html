@@ -403,6 +403,20 @@
       </div>
 
       <div class="panel">
+        <div class="eyebrow">Game length</div>
+        <div class="opt-row">
+          <button class="opt" data-len="full">
+            <div class="o-t">Full game</div>
+            <div class="o-s">Up to the biggest hand, the specials, then all the way back down.</div>
+          </button>
+          <button class="opt" data-len="half">
+            <div class="o-t">Half game</div>
+            <div class="o-s">Up to the biggest hand and the specials, then stop. For school nights.</div>
+          </button>
+        </div>
+      </div>
+
+      <div class="panel">
         <div class="eyebrow">Middle rounds</div>
         <div class="mid-seq" id="midSeq"></div>
         <div class="mid-add" id="midAdd" data-tiprow>
@@ -411,7 +425,7 @@
           <span class="mid-pair"><button data-t="misere">+ Mis&egrave;re</button><button class="icap" data-tip="No bidding: the aim is to win nothing. A clean sheet scores 10 points; a single trick scores nought." aria-label="About Mis&egrave;re">i</button></span>
           <span class="mid-pair"><button data-t="becky">+ Becky</button><button class="icap" data-tip="Everyone plays their hand face down, in the order the cards happen to land. Skill does not come into it." aria-label="About Becky">i</button></span>
         </div>
-        <p class="hint">All played at full cards, in this order, between the way up and the way down. Drag to rearrange, &times; to drop one.</p>
+        <p class="hint" id="midHint">All played at full cards, in this order, between the way up and the way down. Drag to rearrange, &times; to drop one.</p>
         <div class="tog-row"><span>Blind is played with trumps</span><button class="tog" id="togBlind"></button></div>
         <div class="tog-row"><span>Mis&egrave;re is played with trumps</span><button class="tog" id="togMisere"></button></div>
       </div>
@@ -510,7 +524,7 @@
 
     <div class="panel">
       <div class="eyebrow">Shape of the game</div>
-      <p class="hint" style="margin-top:8px">Everyone gets one card in the first hand, two in the second, and so on up to the biggest hand. The special rounds are played in the middle at full cards, then the hands come back down to one. After each deal a card is turned up to set trumps, and the deal passes round the table.</p>
+      <p class="hint" style="margin-top:8px">Everyone gets one card in the first hand, two in the second, and so on up to the biggest hand. The special rounds are played in the middle at full cards, then the hands come back down to one. A half game stops after the specials instead. After each deal a card is turned up to set trumps, and the deal passes round the table.</p>
     </div>
 
     <div class="panel">
@@ -540,6 +554,7 @@
     <div class="panel">
       <div class="eyebrow">Options, briefly</div>
       <p class="hint" style="margin-top:8px"><b>Cards in the biggest hand.</b> How high the hands climb before coming back down. Fewer players allow bigger hands, since one deck has to stretch round the table with a card spare for trumps.</p>
+      <p class="hint"><b>Game length.</b> A full game comes back down the other side of the specials; a half game stops there, for nights that need an earlier finish.</p>
       <p class="hint"><b>Middle rounds.</b> Which special rounds are played and in what order. Add, drop and rearrange them freely; the same round can appear more than once. Blind and Mis&egrave;re can each be played with or without trumps.</p>
       <p class="hint"><b>Scoring input.</b> Made it? is one tap per player and quickest. Count every trick logs exact tricks won and feeds richer stats.</p>
       <p class="hint"><b>Clag Group.</b> One shared record book across every phone: games, players and honours. Set it up once and invite the rest by QR code.</p>
@@ -598,6 +613,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     scoringMode:'made',
     maxCards:7,
     middle:['notrumps','blind','misere','blind','notrumps'],
+    halfGame:false, /* stop after the special rounds instead of coming back down */
     blindTrumps:true,
     misereTrumps:false,
     sound:true,
@@ -606,7 +622,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     famCode:'',   /* family cloud sync code; empty = this phone not joined */
     lastSync:''
   };
-  var APP_VERSION='v14'; /* keep in step with CACHE in sw.js — a test enforces it */
+  var APP_VERSION='v15'; /* keep in step with CACHE in sw.js — a test enforces it */
   var K_SET='clagSettings', K_GAME='clagGame', K_HIST='clagHistory';
   var MIN_PLAYERS=2, MAX_PLAYERS=10;
   var ACE = null;
@@ -648,10 +664,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       var tr = t==='becky'?true : t==='blind'?SET.blindTrumps : t==='misere'?SET.misereTrumps : false;
       seq.push(R(m,t,tr));
     });
-    for(c=m;c>=1;c--) seq.push(R(c,'normal',true));
+    if(!SET.halfGame) for(c=m;c>=1;c--) seq.push(R(c,'normal',true));
     return seq;
   }
-  function totalRounds(){ return SET.maxCards*2 + SET.middle.length; }
+  function totalRounds(){ return (SET.halfGame?SET.maxCards:SET.maxCards*2) + SET.middle.length; }
 
   function orderFor(roundIdx, n){
     var d=roundIdx%n, o=[], i;
@@ -763,7 +779,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     clampCards();
     /* quick start summary */
     $('qsPlayers').innerHTML = '<b>'+SET.players.map(esc).join(', ')+'</b>';
-    $('qsRules').innerHTML = SET.maxCards+' cards up and down &middot; middle: '+midSummary()+
+    $('qsRules').innerHTML = (SET.halfGame
+        ? SET.maxCards+' cards up, half game &middot; finale: '+midSummary()
+        : SET.maxCards+' cards up and down &middot; middle: '+midSummary())+
       ' &middot; '+(SET.scoringMode==='made'?'Made it? scoring':'counting every trick')+
       (SET.sound?' &middot; &#9824; on':'')+
       (SET.testMode?' &middot; <b style="color:var(--gold-deep)">TEST MODE</b>':'');
@@ -811,7 +829,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     [3,4,5,6,7].forEach(function(c){
       var dis=c>cap;
       v+='<button class="ver-card'+(SET.maxCards===c?' sel':'')+'" data-c="'+c+'" '+(dis?'disabled':'')+'>'+
-         '<span class="rank">'+c+'</span><span class="sub">'+(2*c+SET.middle.length)+' rounds</span></button>';
+         '<span class="rank">'+c+'</span><span class="sub">'+((SET.halfGame?c:2*c)+SET.middle.length)+' rounds</span></button>';
     });
     $('verRow').innerHTML=v;
     $('verHint').innerHTML = 'With '+SET.players.length+' players and one trump turn-up, '+cap+' cards is the biggest possible hand.'+
@@ -825,6 +843,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
          '<button class="mx" data-mrm="'+i+'" aria-label="Remove">&times;</button></span>';
     });
     $('midSeq').innerHTML=m;
+    $('midHint').innerHTML = (SET.halfGame
+      ? 'All played at full cards, in this order, to finish the game after the way up.'
+      : 'All played at full cards, in this order, between the way up and the way down.')+
+      ' Drag to rearrange, &times; to drop one.';
     $('togBlind').classList.toggle('on',SET.blindTrumps);
     $('togMisere').classList.toggle('on',SET.misereTrumps);
     $('togSound').classList.toggle('on',SET.sound);
@@ -832,7 +854,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
     /* options */
     Array.prototype.forEach.call(document.querySelectorAll('.opt'),function(o){
-      o.classList.toggle('sel', o.getAttribute('data-mode')===SET.scoringMode);
+      if(o.hasAttribute('data-mode')) o.classList.toggle('sel', o.getAttribute('data-mode')===SET.scoringMode);
+      if(o.hasAttribute('data-len'))  o.classList.toggle('sel', o.getAttribute('data-len')===(SET.halfGame?'half':'full'));
     });
 
     /* invite card (arrived via a ?join= link, or a code typed in below) */
@@ -1145,7 +1168,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   $('togTest').addEventListener('click',function(){ SET.testMode=!SET.testMode; renderSetup(); saveSettings(); });
   document.addEventListener('click',function(e){
     var o=e.target.closest('.opt');
-    if(o){ SET.scoringMode=o.getAttribute('data-mode'); renderSetup(); saveSettings(); }
+    if(!o) return;
+    if(o.hasAttribute('data-mode')) SET.scoringMode=o.getAttribute('data-mode');
+    if(o.hasAttribute('data-len'))  SET.halfGame=o.getAttribute('data-len')==='half';
+    renderSetup(); saveSettings();
   });
 
   $('startBtn').addEventListener('click',function(){
