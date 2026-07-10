@@ -353,7 +353,7 @@
       </div>
       <div class="setup-err" id="setupErr"></div>
       <button class="btn btn-gold" id="startBtn" style="margin-bottom:8px">Deal the first round</button>
-      <button class="btn btn-line" id="adjustBtn">Adjust the setup</button>
+      <button class="btn btn-line" id="adjustBtn">Game &amp; App Settings</button>
     </div>
 
     <div class="panel">
@@ -761,16 +761,28 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       o.classList.toggle('sel', o.getAttribute('data-mode')===SET.scoringMode);
     });
 
-    /* invite card (arrived via a ?join= link) */
-    $('inviteArea').innerHTML = PENDING_JOIN
-      ? '<div class="panel invite-card">'+
+    /* invite card (arrived via a ?join= link, or a code typed in below) */
+    var inv='';
+    if(PENDING_JOIN && SET.famCode){
+      inv='<div class="panel invite-card">'+
+        '<div class="eyebrow">A different family</div>'+
+        '<p class="qs-line" style="margin:8px 0 2px"><b>Switch to another family?</b></p>'+
+        '<p class="hint" style="margin:0 0 6px">This phone is already in a family. Switching leaves that one behind &mdash; its record book stays safe in the cloud, and rejoining later brings it all back.</p>'+
+        '<p class="hint" style="margin:0 0 14px">Bring the record book and every game on this phone goes into the new family&rsquo;s book. The clean slate keeps the names but starts the book afresh.</p>'+
+        '<button class="btn btn-gold" id="switchBring" style="margin-bottom:8px">Switch and bring the record book</button>'+
+        '<button class="btn btn-line" id="switchClean" style="margin-bottom:8px">Switch with a clean slate</button>'+
+        '<button class="btn btn-line" id="switchNo">Stay where we are</button>'+
+        '</div>';
+    }else if(PENDING_JOIN){
+      inv='<div class="panel invite-card">'+
         '<div class="eyebrow">You&rsquo;re invited</div>'+
         '<p class="qs-line" style="margin:8px 0 2px"><b>Join the family record book?</b></p>'+
         '<p class="hint" style="margin:0 0 14px">Games, players and honours, shared with every phone in the family.</p>'+
         '<button class="btn btn-gold" id="joinYes" style="margin-bottom:8px">Join the family</button>'+
         '<button class="btn btn-line" id="joinNo">Not now</button>'+
-        installHtml()+'</div>'
-      : '';
+        installHtml()+'</div>';
+    }
+    $('inviteArea').innerHTML=inv;
 
     /* record book teaser */
     var hist=getHist(), hc;
@@ -794,10 +806,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
          '<div class="sync-code">'+esc(SET.famCode)+'</div>'+
          '<p class="hint" id="syncStatusHome" style="text-align:center">'+lastSyncLine()+'</p>'+
          '<button class="btn btn-line" id="homeSyncBtn" style="margin-top:4px">Sync now</button>'+
+         '<button class="btn btn-line" id="homeLeave" style="margin-top:8px">Take this phone out of the family</button>'+
          installHtml();
     }else{
       hf='<p class="hint" style="margin-top:8px">One shared record book across every phone. Set it up once, then invite the rest by QR code.</p>'+
          '<button class="btn btn-gold" id="homeFamSetup" style="margin-top:12px">Set up family sync</button>'+
+         '<div class="add-row"><input type="text" id="homeCodeIn" placeholder="Or type the family code" autocomplete="off"><button id="homeJoin" aria-label="Join">&#10003;</button></div>'+
          installHtml();
     }
     $('homeFam').innerHTML=hf;
@@ -822,7 +836,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
          '<p class="hint">Anyone who enters this code on their phone shares the record book &mdash; so keep it in the family.</p>'+
          '<button class="btn btn-gold" id="syncNowBtn" style="margin-top:12px;margin-bottom:8px">Sync now</button>'+
          '<p class="hint" id="syncStatus" style="text-align:center;margin-top:0">'+lastSyncLine()+'</p>'+
-         '<button class="btn btn-quiet" id="syncLeave">Take this phone out of the family</button>';
+         '<button class="btn btn-quiet" id="syncLeave">Take this phone out of the family</button>'+
+         '<p class="hint" style="margin-top:14px;margin-bottom:0">Moving to a different family? Type its code &mdash; you&rsquo;ll get a choice about what happens to the record book.</p>'+
+         '<div class="add-row"><input type="text" id="syncCodeIn" placeholder="The other family&rsquo;s code" autocomplete="off"><button id="syncJoin" aria-label="Switch">&#10003;</button></div>';
     }
     $('syncBody').innerHTML=sy;
   }
@@ -845,30 +861,69 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return '';
   }
 
+  /* family membership — shared by the home card, the settings panel and the invite/switch cards */
+  function joinFamily(code){
+    SET.famCode=code; SET.lastSync='';
+    saveSettings(); renderSetup(); syncNow();
+  }
+  function leaveFamily(){
+    if(confirm('Take this phone out of the family sync? The record book stays on this phone and in the cloud.')){
+      SET.famCode=''; saveSettings(); renderSetup();
+    }
+  }
+  function requestJoin(code){
+    code=(code||'').trim().toLowerCase();
+    if(code.length<20){ $('setupErr').innerHTML='That doesn&rsquo;t look like a family code &mdash; it should be 24 characters.'; return; }
+    if(code===SET.famCode){ $('setupErr').textContent='This phone is already in that family.'; return; }
+    if(!SET.famCode){ joinFamily(code); return; }
+    /* already in a family: ask before switching — syncNow uploads the whole book to whatever code is set */
+    PENDING_JOIN=code;
+    renderSetup();
+    var a=$('inviteArea');
+    if(a&&a.scrollIntoView) a.scrollIntoView({behavior:'smooth',block:'start'});
+  }
+  function switchFamily(code,clean){
+    if(clean){
+      lsSet(K_HIST,[]);
+      SET.registry=[];
+      SET.roster.forEach(function(n){ ensureReg(n); });
+      SET.players.forEach(function(n){ ensureReg(n); });
+    }
+    PENDING_JOIN=null;
+    joinFamily(code);
+  }
+
   /* setup events */
   $('adjustBtn').addEventListener('click',function(){
     var d=$('setupDetail');
     d.classList.toggle('hidden');
-    $('adjustBtn').textContent = d.classList.contains('hidden')?'Adjust the setup':'Hide the setup';
+    $('adjustBtn').textContent = d.classList.contains('hidden')?'Game & App Settings':'Hide the settings';
   });
   $('setup').addEventListener('click',function(e){
     if(e.target.id==='installBtn'&&INSTALL_EVT){ INSTALL_EVT.prompt(); return; }
     if(e.target.id==='joinYes'&&PENDING_JOIN){
-      SET.famCode=PENDING_JOIN;
+      var jc=PENDING_JOIN;
       PENDING_JOIN=null;
-      saveSettings();
-      renderSetup();
-      syncNow();
+      joinFamily(jc);
       return;
     }
-    if(e.target.id==='joinNo'){ PENDING_JOIN=null; renderSetup(); return; }
+    if(e.target.id==='joinNo'||e.target.id==='switchNo'){ PENDING_JOIN=null; renderSetup(); return; }
+    if(e.target.id==='switchBring'&&PENDING_JOIN){ switchFamily(PENDING_JOIN,false); return; }
+    if(e.target.id==='switchClean'&&PENDING_JOIN){ switchFamily(PENDING_JOIN,true); return; }
     if(e.target.id==='homeSyncBtn'){ syncNow(); return; }
+    if(e.target.id==='homeLeave'){ leaveFamily(); return; }
+    if(e.target.id==='homeJoin'){ requestJoin($('homeCodeIn').value); return; }
     if(e.target.id==='homeFamSetup'){
       $('setupDetail').classList.remove('hidden');
-      $('adjustBtn').textContent='Hide the setup';
+      $('adjustBtn').textContent='Hide the settings';
       var p=$('syncPanel');
       if(p&&p.scrollIntoView) p.scrollIntoView({behavior:'smooth',block:'start'});
     }
+  });
+  $('setup').addEventListener('keydown',function(e){
+    if(e.key!=='Enter') return;
+    if(e.target.id==='homeCodeIn'){ e.preventDefault(); requestJoin($('homeCodeIn').value); }
+    if(e.target.id==='syncCodeIn'){ e.preventDefault(); requestJoin($('syncCodeIn').value); }
   });
 
   $('pList').addEventListener('click',function(e){
@@ -932,24 +987,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     renderSetup(); saveSettings();
   });
   $('syncBody').addEventListener('click',function(e){
-    if(e.target.id==='syncCreate'){
-      SET.famCode=genCode(); saveSettings();
-      renderSetup();
-      syncNow();
-    }
-    if(e.target.id==='syncJoin'){
-      var c=$('syncCodeIn').value.trim().toLowerCase();
-      if(c.length<20){ $('setupErr').innerHTML='That doesn&rsquo;t look like a family code &mdash; it should be 24 characters.'; return; }
-      SET.famCode=c; saveSettings();
-      renderSetup();
-      syncNow();
-    }
+    if(e.target.id==='syncCreate') joinFamily(genCode());
+    if(e.target.id==='syncJoin') requestJoin($('syncCodeIn').value);
     if(e.target.id==='syncNowBtn') syncNow();
-    if(e.target.id==='syncLeave'){
-      if(confirm('Take this phone out of the family sync? The record book stays on this phone and in the cloud.')){
-        SET.famCode=''; saveSettings(); renderSetup();
-      }
-    }
+    if(e.target.id==='syncLeave') leaveFamily();
   });
   $('newName').addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); $('addNameBtn').click(); } });
 
@@ -2216,12 +2257,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var s=lsGet(K_SET);
     SET=clone(DEF_SETTINGS);
     if(s){ Object.keys(SET).forEach(function(k){ if(s[k]!==undefined) SET[k]=s[k]; }); }
-    /* an invite link carries the family code; installed apps may relaunch with it forever, so ignore when already joined */
+    /* an invite link carries the family code; installed apps may relaunch with it forever,
+       so ignore the phone's own code — a different family's code offers the switch card */
     try{
       var jp=new URLSearchParams(location.search).get('join');
       if(jp){
         jp=jp.trim().toLowerCase();
-        if(/^[a-z2-9]{20,40}$/.test(jp) && !SET.famCode) PENDING_JOIN=jp;
+        if(/^[a-z2-9]{20,40}$/.test(jp) && jp!==SET.famCode) PENDING_JOIN=jp;
         if(history.replaceState) history.replaceState(null,'',location.pathname);
       }
     }catch(e){}

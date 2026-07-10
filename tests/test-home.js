@@ -5,7 +5,7 @@ const check = (n, ok, x) => { console.log((ok ? 'PASS' : 'FAIL') + '  ' + n + (x
 const mock = require('./mock-firestore');
 
 (async () => {
-  const { server: mockSrv } = await mock.start(8792);
+  const { server: mockSrv, store: mockStore } = await mock.start(8792);
   const browser = await puppeteer.launch({
     executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new'
   });
@@ -100,6 +100,56 @@ const mock = require('./mock-firestore');
   // invalid code ignored
   await B.goto(APP + '?join=short', { waitUntil: 'load' });
   check('bad code ignored', await B.$eval('#inviteArea', el => el.innerHTML === ''));
+
+  const famCodeB = () => B.evaluate(() => JSON.parse(localStorage.getItem('clagSettings')).famCode);
+  const histLenB = () => B.evaluate(() => JSON.parse(localStorage.getItem('clagHistory') || '[]').length);
+
+  // --- switching families: a rival QR while already joined shows the switch card
+  const code2 = 'abcdefghjkmnpqrstuvwxy23';
+  await B.goto(APP + '?join=' + code2, { waitUntil: 'load' });
+  check('rival QR shows the switch card', await B.$eval('#inviteArea', el => /different family/i.test(el.innerText)));
+  await B.click('#switchNo');
+  check('stay-put dismisses the switch card', await B.$eval('#inviteArea', el => el.innerHTML === ''));
+  check('stay-put keeps the old family', (await famCodeB()) === code);
+
+  // merge path: bring the record book along
+  await B.goto(APP + '?join=' + code2, { waitUntil: 'load' });
+  await B.click('#switchBring');
+  await new Promise(r => setTimeout(r, 3000));
+  check('merge switch sets the new code', (await famCodeB()) === code2);
+  check('merge switch keeps the record book', (await histLenB()) === 1);
+  check('merge switch uploads the book to the new family',
+    [...mockStore.keys()].some(k => k.startsWith('families/' + code2 + '/games/')));
+
+  // clean path: switch again, leaving the book behind
+  const code3 = 'bcdefghjkmnpqrstuvwxy234';
+  await B.goto(APP + '?join=' + code3, { waitUntil: 'load' });
+  await B.click('#switchClean');
+  await new Promise(r => setTimeout(r, 3000));
+  check('clean switch sets the new code', (await famCodeB()) === code3);
+  check('clean switch empties the record book', (await histLenB()) === 0);
+  check('clean switch keeps the quick list', await B.evaluate(() =>
+    JSON.parse(localStorage.getItem('clagSettings')).roster.length > 0));
+  check('clean switch uploads no old games',
+    ![...mockStore.keys()].some(k => k.startsWith('families/' + code3 + '/games/')));
+
+  // typing a different code in settings while joined shows the same card
+  await B.click('#adjustBtn');
+  await B.type('#syncCodeIn', code);
+  await B.evaluate(() => document.getElementById('syncJoin').click());
+  check('typed code while joined shows the switch card', await B.$eval('#inviteArea', el => /different family/i.test(el.innerText)));
+  await B.click('#switchNo');
+
+  // leave from the home Family card (confirm dialog auto-accepted)
+  await B.click('#homeLeave');
+  check('home leave takes the phone out', (await famCodeB()) === '');
+
+  // home fallback code box joins when the QR won't scan
+  await B.type('#homeCodeIn', code);
+  await B.click('#homeJoin');
+  await new Promise(r => setTimeout(r, 3000));
+  check('home code box joins the family', (await famCodeB()) === code);
+  check('rejoining the old family brings the book back', (await histLenB()) === 1);
 
   mockSrv.close();
   console.log('mock firestore closed');
